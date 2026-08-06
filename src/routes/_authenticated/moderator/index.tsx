@@ -25,6 +25,7 @@ function ModeratorPage() {
   const emitterRef = useRef<UltrasonicEmitter | null>(null);
   const [broadcasting, setBroadcasting] = useState(false);
   const [code, setCode] = useState<string | null>(null);
+  const codeRef = useRef<string | null>(null);
 
   const session = useQuery({
     queryKey: ["moderator-active-session"],
@@ -71,7 +72,7 @@ function ModeratorPage() {
         const result = await fetchCode({ data: { sessionId } });
         if (!cancelled) {
           setCode(result.code);
-          emitterRef.current?.setCode(result.code);
+          codeRef.current = result.code;
         }
       } catch {
         /* transient */
@@ -120,8 +121,8 @@ function ModeratorPage() {
     }
     if (!code) return;
     try {
-      const emitter = new UltrasonicEmitter();
-      await emitter.start(code);
+      const emitter = new UltrasonicEmitter(() => codeRef.current);
+      await emitter.start();
       emitterRef.current = emitter;
       setBroadcasting(true);
     } catch (error) {
@@ -236,7 +237,9 @@ function ModeratorPage() {
         </CardHeader>
         <CardContent className="divide-y divide-border">
           {(roster.data ?? []).map((row) => {
-            const profile = row.profiles as { full_name: string; nss_id: string } | null;
+            const profile = row.profiles as unknown as
+              | { full_name: string; nss_id: string }
+              | null;
             return (
               <div key={row.id} className="flex items-center justify-between py-2.5">
                 <div>
