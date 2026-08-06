@@ -1,72 +1,86 @@
-# NSS Attendance — Proximity Check-In
+# NSS Attendance — Ultrasonic Proximity Check-In
 
-## The honest constraint
+## The core idea
 
-Phone-to-phone NFC is not available to websites. Web NFC exists only in Chrome on Android and only talks to NFC tags, never to another phone; iOS Safari has no Web NFC at all. Android Beam (phone-to-phone) was removed by Google in 2020, and card emulation (HCE) is not exposed to browsers. So a literal "tap two phones together" cannot be built in a web app on any browser today — only a native Android+iOS app could come close, and even that is one-directional.
+The moderator's phone plays a sound that is too high-pitched for humans to hear (~18–19 kHz) but that every phone microphone in the room can pick up. The pitch is switched in a pattern that spells out a secret session token — like a modem encoding data as sound.
 
-What we build instead gives the same feel with zero extra hardware: the student's phone is verified to be physically next to the moderator by **location + a code that changes every 30 seconds**. The student opens the site, taps one big button, and is marked present. No QR, no roll call, no searching.
-
-Optional second proximity signal (phase 2): the moderator's phone plays an inaudible high-frequency tone carrying the session token; the student's phone hears it through the mic. That is a genuine "hold your phone near mine" moment with no hardware — but it is finicky in noisy fields, so it is layered on top of the code, never instead of it.
-
-## How it works
+Every student's phone listens **at the same time**, decodes the token, and sends it to the server with their logged-in identity. Their screen flips to "Present" on its own. Whole unit marked in seconds, no queue, no QR, no roll call, no tags.
 
 ```text
-Moderator                             Student
----------                             -------
-Start session for an event    ->      Opens site, already signed in
-Phone shows: 4 8 2 9 1 7             Sees "Session active: Tree Plantation"
-(new code every 30s)                 Taps "Mark me present"
-                                     Phone sends: code + GPS location
-Live roster fills in:         <-      Server checks code valid + within
-  John Mathew   17:42                 150 m of moderator's location
-  Priya S       17:42                 -> marked present
+Moderator phone                          Student phones (all at once)
+---------------                          ----------------------------
+Start session                            Open site, tap "Listen"
+Speaker loops inaudible chirp     ~))))  Mic decodes token
+carrying token 482917                    Sends "I'm John + 482917" to server
+(token rotates every 30s)
+                                         Server: token is live -> present
+Roster fills live:                <----  Screen: "Present ✓"
+  John Mathew  17:42
+  Priya S      17:42
 Close session
 ```
 
-Anti-proxy protections:
-- Codes are server-generated, rotate every 30s, and are accepted only for the current window.
-- Student location must be within a radius the moderator sets (default 150 m) of the location captured when the session started.
-- One check-in per student per session; a device fingerprint is stored so one phone cannot mark several students in a row.
-- Moderator sees every check-in live and can remove or manually add anyone.
+Ultrasound does not pass through walls and fades within ~10 m, so hearing the token is itself proof of being in the room.
+
+## Why the moderator broadcasts (not the students)
+
+If students emitted the sound, 40 phones chirping at once would overlap into noise on the moderator's single microphone — forcing them to walk up one at a time. One broadcaster, many listeners, finishes in one shot.
+
+## Fallback: rotating code + location
+
+Ultrasonic can fail: a loud outdoor camp, wind, a cheap speaker that can't reach 18 kHz, or a student who declines mic permission. So a second path always exists.
+
+The moderator's screen shows a 6-digit code that changes every 30 seconds (like Google Authenticator). The student taps "Mark me present"; their phone sends the code plus its GPS coordinates. The server accepts it only if the code is the current one and the phone is within a radius the moderator set (default 150 m) of where the session started.
+
+The student always sees one button. It uses ultrasonic when the sound is heard, and falls back to the code path automatically.
+
+## Anti-proxy protections
+
+- Token/code rotates every 30s, generated and validated server-side — cannot be forged in the browser.
+- Location check on the fallback path; optional as a second layer on the ultrasonic path too.
+- One check-in per student per session; a device fingerprint blocks one phone marking several students in a row.
+- Moderator sees the live roster and can remove or manually add anyone.
 
 ## Screens
 
 **Public**
-- Landing / sign-in — NSS ID + password sign-in, plus sign-up for students.
+- Landing / sign-in — NSS ID + password, plus student sign-up.
 
 **Student**
-- Home — active session card with the big "Mark me present" button, or "No active session".
-- My attendance — list of sessions attended, total hours, attendance percentage.
+- Home — active session card, one big "Mark me present" button, live status (listening / heard / present).
+- My attendance — sessions attended, hours, attendance percentage.
 - Profile — name, NSS ID, roll number, department, year, phone, blood group.
 
 **Moderator**
-- Dashboard — start a session (event name, type, hours credit, radius), see past sessions.
-- Live session — big rotating code, countdown ring, live roster of who has checked in, absent list, manual add/remove, close session.
-- Students — full roster with attendance percentages, add/edit students, export CSV.
-- Reports — per-event and per-student attendance, hours totals.
+- Dashboard — start a session (event name, type, hours credit, radius), past sessions.
+- Live session — broadcasting indicator, rotating code with countdown ring, live roster, absent list, manual add/remove, close session.
+- Students — roster with attendance percentages, add/edit, CSV export.
+- Reports — per-event and per-student attendance and hours.
 
 ## Data
 
-Backed by Lovable Cloud (database + auth), with row-level security so students only ever see their own records.
+Lovable Cloud (database + auth) with row-level security so students see only their own records.
 
 - `profiles` — user id, full name, nss_id (unique), roll_number, department, year, phone, blood_group
-- `user_roles` — separate table, role enum (`admin`, `moderator`, `student`); roles are never stored on the profile
+- `user_roles` — separate table, role enum (`admin`, `moderator`, `student`)
 - `events` — title, description, date, type, hours_credit, created_by
-- `sessions` — event, moderator, started_at, closed_at, latitude, longitude, radius_m, current code seed
-- `attendance` — session, student, marked_at, method (`proximity` | `manual`), distance_m, device_hash
+- `sessions` — event, moderator, started_at, closed_at, latitude, longitude, radius_m, token secret
+- `attendance` — session, student, marked_at, method (`ultrasonic` | `proximity` | `manual`), distance_m, device_hash
 
 ## Technical notes
 
-- TanStack Start server functions issue and validate the rotating code (HMAC of session secret + 30s time window), so the code can never be forged client-side.
-- Distance is computed server-side with the haversine formula from the coordinates the browser's Geolocation API reports; requests outside the radius are rejected with a clear reason.
-- Student roster polls the active session every few seconds; the moderator's live roster does the same so check-ins appear within ~2s.
-- Roles are checked through a `has_role` security-definer function, never from client state.
-- Phase 2 ultrasonic option would use Web Audio `OscillatorNode` on the moderator side and `AnalyserNode` + `getUserMedia` on the student side; it stays behind a toggle.
+- **Emitting**: Web Audio `OscillatorNode` on the moderator's phone, switching between two carrier frequencies (18.0 / 18.2 kHz) with a short preamble so listeners can lock on, then the token bits, repeating in a loop.
+- **Listening**: `getUserMedia` + `AnalyserNode` FFT on the student's phone; sample the two bins, threshold against the noise floor, recover bits, verify a checksum before sending.
+- **Token**: HMAC of the session secret and a 30-second time window, generated and validated in TanStack Start server functions — never derivable client-side.
+- **Location**: browser Geolocation API; distance computed server-side with the haversine formula. Out-of-range requests rejected with a clear reason.
+- **Live roster**: the moderator's session polls every couple of seconds so check-ins appear within ~2s.
+- **Roles**: checked through a `has_role` security-definer function, never from client state.
 
 ## Build order
 
 1. Cloud setup: schema, roles, RLS, sign-up/sign-in with NSS ID.
-2. Moderator: create event, start session, rotating code screen.
-3. Student: active-session detection and proximity check-in.
-4. Live roster, manual override, close session.
-5. Student attendance history + moderator reports and CSV export.
+2. Moderator: create event, start session, live session screen with rotating code.
+3. Fallback path working end to end: student check-in with code + location.
+4. Ultrasonic layer: emitter on moderator, decoder on student, auto-marking.
+5. Live roster, manual override, close session.
+6. Student attendance history, moderator reports, CSV export.
