@@ -1,0 +1,167 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  currentCode,
+  haversineMeters,
+  isCodeValid,
+  newSessionSecret,
+} from "./attendance.server";
+
+const startSchema = z.object({
+  eventId: z.string().uuid(),
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
+  radiusM: z.number().int().min(20).max(5000),
+  requireLocation: z.boolean(),
+});
+
+export const startSession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => startSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: staff } = await context.supabase.rpc("is_staff", {
+      _user_id: context.userId,
+    });
+    if (!staff) throw new Error("Only moderators can start a session.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: session, error } = await supabaseAdmin
+      .from("sessions")
+      .insert({
+        event_id: data.eventId,
+        moderator_id: context.userId,
+        latitude: data.latitude,
+        longitude: data.longitude,
+        radius_m: data.radiusM,
+        require_location: data.requireLocation,
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+
+    const { error: secretError } = await supabaseAdmin
+      .from("session_secrets")
+      .insert({ session_id: session.id, secret: newSessionSecret() });
+    if (secretError) throw new Error(secretError.message);
+
+    return { sessionId: session.id as string };
+  });
+
+export const getSessionCode = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z.object({ sessionId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: staff } = await context.supabase.rpc("is_staff", {
+      _user_id: context.userId,
+    });
+    if (!staff) throw new Error("Only moderators can read the session code.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: session, error } = await supabaseAdmin
+      .from("sessions")
+      .select("id, closed_at, session_secrets(secret)")
+      .eq("id", data.sessionId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!session) throw new Error("Session not found.");
+    if (session.closed_at) return { code: null, validUntilMs: null, closed: true };
+
+    const secretRow = Array.isArray(session.session_secrets)
+      ? session.session_secrets[0]
+      : session.session_secrets;
+    if (!secretRow?.secret) throw new Error("Session key missing.");
+
+    const { code, validUntilMs } = currentCode(secretRow.secret);
+    return { code, validUntilMs, closed: false };
+  });
+
+const checkInSchema = z.object({
+  code: z.string().regex(/^\d{6}$/),
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
+  method: z.enum(["ultrasonic", "proximity"]),
+  deviceHash: z.string().min(6).max(128),
+});
+
+export const checkIn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => checkInSchema.parse(input))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: openSessions, error } = await supabaseAdmin
+      .from("sessions")
+      .select(
+        "id, latitude, longitude, radius_m, require_location, event_id, session_secrets(secret)",
+      )
+      .is("closed_at", null);
+    if (error) throw new Error(error.message);
+
+    const match = (openSessions ?? []).find((session) => {
+      const secretRow = Array.isArray(session.session_secrets)
+        ? session.session_secrets[0]
+        : session.session_secrets;
+      return secretRow?.secret ? isCodeValid(secretRow.secret, data.code) : false;
+    });
+
+    if (!match) {
+      return {
+        ok: false as const,
+        reason: "That code is not valid right now. Codes change every 30 seconds.",
+      };
+    }
+
+    let distance: number | null = null;
+    if (match.require_location && match.latitude != null && match.longitude != null) {
+      if (data.latitude == null || data.longitude == null) {
+        return {
+          ok: false as const,
+          reason: "Location is required for this session. Allow location access and try again.",
+        };
+      }
+      distance = haversineMeters(
+        match.latitude,
+        match.longitude,
+        data.latitude,
+        data.longitude,
+      );
+      if (distance > match.radius_m) {
+        return {
+          ok: false as const,
+          reason: `You are about ${Math.round(distance)} m away. You must be within ${match.radius_m} m of the session.`,
+        };
+      }
+    }
+
+    const { data: sameDevice } = await supabaseAdmin
+      .from("attendance")
+      .select("id, student_id")
+      .eq("session_id", match.id)
+      .eq("device_hash", data.deviceHash)
+      .neq("student_id", context.userId)
+      .maybeSingle();
+    if (sameDevice) {
+      return {
+        ok: false as const,
+        reason: "This phone has already marked attendance for another volunteer in this session.",
+      };
+    }
+
+    const { error: insertError } = await supabaseAdmin.from("attendance").upsert(
+      {
+        session_id: match.id,
+        student_id: context.userId,
+        method: data.method,
+        distance_m: distance,
+        device_hash: data.deviceHash,
+      },
+      { onConflict: "session_id,student_id", ignoreDuplicates: true },
+    );
+    if (insertError) throw new Error(insertError.message);
+
+    return { ok: true as const, sessionId: match.id as string, distance };
+  });
