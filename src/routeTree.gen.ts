@@ -12,7 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
+import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
+import { Route as AuthenticatedModeratorIndexRouteImport } from './routes/_authenticated/moderator/index'
+import { Route as AuthenticatedModeratorReportsRouteImport } from './routes/_authenticated/moderator/reports'
+import { Route as AuthenticatedModeratorStudentsRouteImport } from './routes/_authenticated/moderator/students'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +33,104 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAttendanceRoute = AuthenticatedAttendanceRouteImport.update({
+  id: '/attendance',
+  path: '/attendance',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedHomeRoute = AuthenticatedHomeRouteImport.update({
   id: '/home',
   path: '/home',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedModeratorIndexRoute =
+  AuthenticatedModeratorIndexRouteImport.update({
+    id: '/moderator/',
+    path: '/moderator/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedModeratorReportsRoute =
+  AuthenticatedModeratorReportsRouteImport.update({
+    id: '/moderator/reports',
+    path: '/moderator/reports',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedModeratorStudentsRoute =
+  AuthenticatedModeratorStudentsRouteImport.update({
+    id: '/moderator/students',
+    path: '/moderator/students',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/attendance': typeof AuthenticatedAttendanceRoute
   '/home': typeof AuthenticatedHomeRoute
+  '/profile': typeof AuthenticatedProfileRoute
+  '/moderator/reports': typeof AuthenticatedModeratorReportsRoute
+  '/moderator/students': typeof AuthenticatedModeratorStudentsRoute
+  '/moderator/': typeof AuthenticatedModeratorIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/attendance': typeof AuthenticatedAttendanceRoute
   '/home': typeof AuthenticatedHomeRoute
+  '/profile': typeof AuthenticatedProfileRoute
+  '/moderator/reports': typeof AuthenticatedModeratorReportsRoute
+  '/moderator/students': typeof AuthenticatedModeratorStudentsRoute
+  '/moderator': typeof AuthenticatedModeratorIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
+  '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/_authenticated/moderator/reports': typeof AuthenticatedModeratorReportsRoute
+  '/_authenticated/moderator/students': typeof AuthenticatedModeratorStudentsRoute
+  '/_authenticated/moderator/': typeof AuthenticatedModeratorIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/auth' | '/home'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/attendance'
+    | '/home'
+    | '/profile'
+    | '/moderator/reports'
+    | '/moderator/students'
+    | '/moderator/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/home'
-  id: '__root__' | '/' | '/_authenticated' | '/auth' | '/_authenticated/home'
+  to:
+    | '/'
+    | '/auth'
+    | '/attendance'
+    | '/home'
+    | '/profile'
+    | '/moderator/reports'
+    | '/moderator/students'
+    | '/moderator'
+  id:
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/auth'
+    | '/_authenticated/attendance'
+    | '/_authenticated/home'
+    | '/_authenticated/profile'
+    | '/_authenticated/moderator/reports'
+    | '/_authenticated/moderator/students'
+    | '/_authenticated/moderator/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -88,6 +162,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/attendance': {
+      id: '/_authenticated/attendance'
+      path: '/attendance'
+      fullPath: '/attendance'
+      preLoaderRoute: typeof AuthenticatedAttendanceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/home': {
       id: '/_authenticated/home'
       path: '/home'
@@ -95,15 +176,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHomeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/profile': {
+      id: '/_authenticated/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AuthenticatedProfileRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/moderator/': {
+      id: '/_authenticated/moderator/'
+      path: '/moderator'
+      fullPath: '/moderator/'
+      preLoaderRoute: typeof AuthenticatedModeratorIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/moderator/reports': {
+      id: '/_authenticated/moderator/reports'
+      path: '/moderator/reports'
+      fullPath: '/moderator/reports'
+      preLoaderRoute: typeof AuthenticatedModeratorReportsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/moderator/students': {
+      id: '/_authenticated/moderator/students'
+      path: '/moderator/students'
+      fullPath: '/moderator/students'
+      preLoaderRoute: typeof AuthenticatedModeratorStudentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAttendanceRoute: typeof AuthenticatedAttendanceRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
+  AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
+  AuthenticatedModeratorReportsRoute: typeof AuthenticatedModeratorReportsRoute
+  AuthenticatedModeratorStudentsRoute: typeof AuthenticatedModeratorStudentsRoute
+  AuthenticatedModeratorIndexRoute: typeof AuthenticatedModeratorIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAttendanceRoute: AuthenticatedAttendanceRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
+  AuthenticatedProfileRoute: AuthenticatedProfileRoute,
+  AuthenticatedModeratorReportsRoute: AuthenticatedModeratorReportsRoute,
+  AuthenticatedModeratorStudentsRoute: AuthenticatedModeratorStudentsRoute,
+  AuthenticatedModeratorIndexRoute: AuthenticatedModeratorIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
