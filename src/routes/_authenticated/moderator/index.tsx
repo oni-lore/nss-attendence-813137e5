@@ -1,0 +1,261 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useRef, useState } from "react";
+import { AudioLines, Loader2, Square } from "lucide-react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { UltrasonicEmitter } from "@/lib/ultrasonic";
+import { getPosition } from "@/lib/geo";
+import { getSessionCode, startSession } from "@/lib/attendance.functions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
+export const Route = createFileRoute("/_authenticated/moderator/")({
+  component: ModeratorPage,
+});
+
+function ModeratorPage() {
+  const queryClient = useQueryClient();
+  const runStart = useServerFn(startSession);
+  const fetchCode = useServerFn(getSessionCode);
+  const [busy, setBusy] = useState(false);
+  const emitterRef = useRef<UltrasonicEmitter | null>(null);
+  const [broadcasting, setBroadcasting] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
+
+  const session = useQuery({
+    queryKey: ["moderator-active-session"],
+    refetchInterval: 5000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sessions")
+        .select("id, started_at, events(title)")
+        .is("closed_at", null)
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const sessionId = session.data?.id;
+
+  const roster = useQuery({
+    queryKey: ["session-roster", sessionId],
+    enabled: Boolean(sessionId),
+    refetchInterval: 4000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("attendance")
+        .select("id, method, marked_at, profiles(full_name, nss_id)")
+        .eq("session_id", sessionId!)
+        .order("marked_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  // Refresh the rotating code every few seconds while a session is live.
+  useEffect(() => {
+    if (!sessionId) {
+      setCode(null);
+      return;
+    }
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const result = await fetchCode({ data: { sessionId } });
+        if (!cancelled) {
+          setCode(result.code);
+          emitterRef.current?.setCode(result.code);
+        }
+      } catch {
+        /* transient */
+      }
+    };
+    void tick();
+    const t = setInterval(tick, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [sessionId, fetchCode]);
+
+  useEffect(() => () => emitterRef.current?.stop(), []);
+
+  async function handleStart(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    setBusy(true);
+    try {
+      const coords = await getPosition();
+      await runStart({
+        data: {
+          title: String(form.get("title")),
+          eventType: String(form.get("event_type") || "regular"),
+          hoursCredit: Number(form.get("hours") || 2),
+          latitude: coords?.latitude ?? null,
+          longitude: coords?.longitude ?? null,
+        },
+      });
+      await queryClient.invalidateQueries({ queryKey: ["moderator-active-session"] });
+      toast.success("Session started.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not start session.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleBroadcast() {
+    if (broadcasting) {
+      emitterRef.current?.stop();
+      emitterRef.current = null;
+      setBroadcasting(false);
+      return;
+    }
+    if (!code) return;
+    try {
+      const emitter = new UltrasonicEmitter();
+      await emitter.start(code);
+      emitterRef.current = emitter;
+      setBroadcasting(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not play the tone.");
+    }
+  }
+
+  async function endSession() {
+    if (!sessionId) return;
+    emitterRef.current?.stop();
+    setBroadcasting(false);
+    const { error } = await supabase
+      .from("sessions")
+      .update({ closed_at: new Date().toISOString() })
+      .eq("id", sessionId);
+    if (error) toast.error(error.message);
+    else {
+      toast.success("Session closed.");
+      void queryClient.invalidateQueries({ queryKey: ["moderator-active-session"] });
+    }
+  }
+
+  if (session.isLoading) {
+    return (
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+      </div>
+    );
+  }
+
+  if (!session.data) {
+    return (
+      <Card className="mx-auto max-w-lg">
+        <CardHeader>
+          <CardTitle className="font-display">Start an attendance session</CardTitle>
+          <CardDescription>
+            Volunteers nearby will hear the tone and be marked automatically.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleStart} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="title">Activity title</Label>
+              <Input id="title" name="title" required placeholder="Village cleanliness drive" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="event_type">Type</Label>
+                <Input id="event_type" name="event_type" defaultValue="regular" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hours">Hours credit</Label>
+                <Input id="hours" name="hours" type="number" min={0} step="0.5" defaultValue={2} />
+              </div>
+            </div>
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? "Starting…" : "Start session"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const event = session.data.events as { title: string } | undefined;
+
+  return (
+    <div className="space-y-5">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardDescription className="uppercase tracking-widest">Live session</CardDescription>
+          <CardTitle className="font-display text-2xl">{event?.title}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="rounded-xl bg-muted p-6 text-center">
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">
+              Rotating code
+            </p>
+            <p className="font-display text-5xl font-bold tracking-[0.3em]">{code ?? "······"}</p>
+            <p className="mt-2 text-xs text-muted-foreground">Changes every 30 seconds</p>
+          </div>
+
+          <Button
+            size="lg"
+            className="w-full"
+            variant={broadcasting ? "secondary" : "default"}
+            disabled={!code}
+            onClick={toggleBroadcast}
+          >
+            {broadcasting ? (
+              <>
+                <Square className="h-4 w-4" /> Stop broadcasting
+              </>
+            ) : (
+              <>
+                <AudioLines className="h-4 w-4" /> Broadcast tone
+              </>
+            )}
+          </Button>
+
+          <Button variant="destructive" className="w-full" onClick={endSession}>
+            End session
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="font-display text-base">
+            Present ({roster.data?.length ?? 0})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-border">
+          {(roster.data ?? []).map((row) => {
+            const profile = row.profiles as { full_name: string; nss_id: string } | null;
+            return (
+              <div key={row.id} className="flex items-center justify-between py-2.5">
+                <div>
+                  <p className="font-medium">{profile?.full_name}</p>
+                  <p className="text-xs text-muted-foreground">{profile?.nss_id}</p>
+                </div>
+                <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                  {row.method}
+                </span>
+              </div>
+            );
+          })}
+          {roster.data?.length === 0 && (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Nobody yet — start the broadcast.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
