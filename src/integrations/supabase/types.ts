@@ -14,16 +14,227 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      attendance: {
+        Row: {
+          device_hash: string | null
+          distance_m: number | null
+          id: string
+          marked_at: string
+          method: Database["public"]["Enums"]["attendance_method"]
+          session_id: string
+          student_id: string
+        }
+        Insert: {
+          device_hash?: string | null
+          distance_m?: number | null
+          id?: string
+          marked_at?: string
+          method?: Database["public"]["Enums"]["attendance_method"]
+          session_id: string
+          student_id: string
+        }
+        Update: {
+          device_hash?: string | null
+          distance_m?: number | null
+          id?: string
+          marked_at?: string
+          method?: Database["public"]["Enums"]["attendance_method"]
+          session_id?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      events: {
+        Row: {
+          created_at: string
+          created_by: string
+          description: string | null
+          event_date: string
+          event_type: string
+          hours_credit: number
+          id: string
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          description?: string | null
+          event_date?: string
+          event_type?: string
+          hours_credit?: number
+          id?: string
+          title: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          description?: string | null
+          event_date?: string
+          event_type?: string
+          hours_credit?: number
+          id?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          blood_group: string | null
+          created_at: string
+          department: string | null
+          full_name: string
+          id: string
+          nss_id: string | null
+          phone: string | null
+          roll_number: string | null
+          updated_at: string
+          year_of_study: number | null
+        }
+        Insert: {
+          blood_group?: string | null
+          created_at?: string
+          department?: string | null
+          full_name?: string
+          id: string
+          nss_id?: string | null
+          phone?: string | null
+          roll_number?: string | null
+          updated_at?: string
+          year_of_study?: number | null
+        }
+        Update: {
+          blood_group?: string | null
+          created_at?: string
+          department?: string | null
+          full_name?: string
+          id?: string
+          nss_id?: string | null
+          phone?: string | null
+          roll_number?: string | null
+          updated_at?: string
+          year_of_study?: number | null
+        }
+        Relationships: []
+      }
+      session_secrets: {
+        Row: {
+          created_at: string
+          secret: string
+          session_id: string
+        }
+        Insert: {
+          created_at?: string
+          secret: string
+          session_id: string
+        }
+        Update: {
+          created_at?: string
+          secret?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "session_secrets_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: true
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sessions: {
+        Row: {
+          closed_at: string | null
+          created_at: string
+          event_id: string
+          id: string
+          latitude: number | null
+          longitude: number | null
+          moderator_id: string
+          radius_m: number
+          require_location: boolean
+          started_at: string
+        }
+        Insert: {
+          closed_at?: string | null
+          created_at?: string
+          event_id: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          moderator_id: string
+          radius_m?: number
+          require_location?: boolean
+          started_at?: string
+        }
+        Update: {
+          closed_at?: string | null
+          created_at?: string
+          event_id?: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          moderator_id?: string
+          radius_m?: number
+          require_location?: boolean
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sessions_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+      is_staff: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "moderator" | "student"
+      attendance_method: "ultrasonic" | "proximity" | "manual"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +361,9 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "moderator", "student"],
+      attendance_method: ["ultrasonic", "proximity", "manual"],
+    },
   },
 } as const
