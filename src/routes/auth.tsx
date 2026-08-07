@@ -135,9 +135,27 @@ function AuthPage() {
                     <Input id="su-year" name="year_of_study" type="number" min={1} max={6} />
                   </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="su-phone">Phone</Label>
-                  <Input id="su-phone" name="phone" type="tel" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="su-phone">Phone</Label>
+                    <Input id="su-phone" name="phone" type="tel" inputMode="tel" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="su-blood">Blood group</Label>
+                    <select
+                      id="su-blood"
+                      name="blood_group"
+                      defaultValue=""
+                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                      <option value="">Select</option>
+                      {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="su-email">Email</Label>
