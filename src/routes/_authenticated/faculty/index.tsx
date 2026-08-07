@@ -13,11 +13,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export const Route = createFileRoute("/_authenticated/moderator/")({
-  component: ModeratorPage,
+export const Route = createFileRoute("/_authenticated/faculty/")({
+  component: FacultySessionsPage,
 });
 
-function ModeratorPage() {
+function FacultySessionsPage() {
   const queryClient = useQueryClient();
   const runStart = useServerFn(startSession);
   const fetchCode = useServerFn(getSessionCode);

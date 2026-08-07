@@ -9,11 +9,13 @@ import {
 } from "./attendance.server";
 
 const startSchema = z.object({
-  eventId: z.string().uuid(),
+  title: z.string().trim().min(2).max(120),
+  eventType: z.string().trim().min(1).max(40).default("regular"),
+  hoursCredit: z.number().min(0).max(24).default(2),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
-  radiusM: z.number().int().min(20).max(5000),
-  requireLocation: z.boolean(),
+  radiusM: z.number().int().min(20).max(5000).default(150),
+  requireLocation: z.boolean().default(true),
 });
 
 export const startSession = createServerFn({ method: "POST" })
@@ -23,19 +25,33 @@ export const startSession = createServerFn({ method: "POST" })
     const { data: staff } = await context.supabase.rpc("is_staff", {
       _user_id: context.userId,
     });
-    if (!staff) throw new Error("Only moderators can start a session.");
+    if (!staff) throw new Error("Only faculty can start a session.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: event, error: eventError } = await supabaseAdmin
+      .from("events")
+      .insert({
+        title: data.title,
+        event_type: data.eventType,
+        hours_credit: data.hoursCredit,
+        created_by: context.userId,
+      })
+      .select("id")
+      .single();
+    if (eventError) throw new Error(eventError.message);
+
+    const hasCoords = data.latitude != null && data.longitude != null;
 
     const { data: session, error } = await supabaseAdmin
       .from("sessions")
       .insert({
-        event_id: data.eventId,
+        event_id: event.id,
         moderator_id: context.userId,
         latitude: data.latitude,
         longitude: data.longitude,
         radius_m: data.radiusM,
-        require_location: data.requireLocation,
+        require_location: data.requireLocation && hasCoords,
       })
       .select("id")
       .single();
@@ -58,7 +74,7 @@ export const getSessionCode = createServerFn({ method: "POST" })
     const { data: staff } = await context.supabase.rpc("is_staff", {
       _user_id: context.userId,
     });
-    if (!staff) throw new Error("Only moderators can read the session code.");
+    if (!staff) throw new Error("Only faculty can read the session code.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: session, error } = await supabaseAdmin

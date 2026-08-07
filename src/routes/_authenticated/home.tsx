@@ -152,7 +152,7 @@ function StudentHome() {
         <CardHeader>
           <CardTitle className="font-display">No session running</CardTitle>
           <CardDescription>
-            When your moderator starts attendance, this page will light up automatically.
+            When your faculty in-charge starts attendance, this page will light up automatically.
           </CardDescription>
         </CardHeader>
       </Card>
@@ -205,7 +205,7 @@ function StudentHome() {
             {status === "idle" && (
               <>
                 <p className="max-w-sm text-sm text-muted-foreground">
-                  Hold your phone up near the moderator and tap below. Your phone will listen for
+                  Hold your phone up near the faculty phone and tap below. Your phone will listen for
                   the inaudible session tone and mark you present on its own.
                 </p>
                 <Button size="lg" onClick={startListening} className="w-full max-w-xs">
@@ -220,7 +220,7 @@ function StudentHome() {
                   {hearing ? "Tone detected — decoding…" : "Listening for the session tone…"}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Move closer to the moderator's phone. {elapsed}s
+                  Move closer to the faculty member's phone. {elapsed}s
                 </p>
                 <Button variant="outline" onClick={() => { stopListening(); setStatus("idle"); }}>
                   Stop
@@ -238,7 +238,7 @@ function StudentHome() {
           <CardHeader className="pb-3">
             <CardTitle className="font-display text-base">Can't hear the tone?</CardTitle>
             <CardDescription>
-              Type the 6-digit code showing on the moderator's phone. Your location is checked
+              Type the 6-digit code showing on the faculty member's phone. Your location is checked
               instead.
             </CardDescription>
           </CardHeader>
