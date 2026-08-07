@@ -14,9 +14,9 @@ const studentLinks = [
 ] as const;
 
 const staffLinks = [
-  { to: "/moderator", label: "Sessions" },
-  { to: "/moderator/students", label: "Volunteers" },
-  { to: "/moderator/reports", label: "Reports" },
+  { to: "/faculty", label: "Sessions" },
+  { to: "/faculty/students", label: "Volunteers" },
+  { to: "/faculty/reports", label: "Reports" },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -65,8 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {links.map((link) => {
             const active =
               pathname === link.to ||
-              (link.to !== "/moderator" && pathname.startsWith(link.to)) ||
-              (link.to === "/moderator" && pathname.startsWith("/moderator/session"));
+              (link.to !== "/faculty" && pathname.startsWith(link.to));
             return (
               <Link
                 key={link.to}
