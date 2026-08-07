@@ -15,9 +15,9 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authenticated/attendance'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
-import { Route as AuthenticatedModeratorIndexRouteImport } from './routes/_authenticated/moderator/index'
-import { Route as AuthenticatedModeratorReportsRouteImport } from './routes/_authenticated/moderator/reports'
-import { Route as AuthenticatedModeratorStudentsRouteImport } from './routes/_authenticated/moderator/students'
+import { Route as AuthenticatedFacultyIndexRouteImport } from './routes/_authenticated/faculty/index'
+import { Route as AuthenticatedFacultyReportsRouteImport } from './routes/_authenticated/faculty/reports'
+import { Route as AuthenticatedFacultyStudentsRouteImport } from './routes/_authenticated/faculty/students'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -48,22 +48,22 @@ const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedModeratorIndexRoute =
-  AuthenticatedModeratorIndexRouteImport.update({
-    id: '/moderator/',
-    path: '/moderator/',
+const AuthenticatedFacultyIndexRoute =
+  AuthenticatedFacultyIndexRouteImport.update({
+    id: '/faculty/',
+    path: '/faculty/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedModeratorReportsRoute =
-  AuthenticatedModeratorReportsRouteImport.update({
-    id: '/moderator/reports',
-    path: '/moderator/reports',
+const AuthenticatedFacultyReportsRoute =
+  AuthenticatedFacultyReportsRouteImport.update({
+    id: '/faculty/reports',
+    path: '/faculty/reports',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedModeratorStudentsRoute =
-  AuthenticatedModeratorStudentsRouteImport.update({
-    id: '/moderator/students',
-    path: '/moderator/students',
+const AuthenticatedFacultyStudentsRoute =
+  AuthenticatedFacultyStudentsRouteImport.update({
+    id: '/faculty/students',
+    path: '/faculty/students',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 
@@ -73,9 +73,9 @@ export interface FileRoutesByFullPath {
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/home': typeof AuthenticatedHomeRoute
   '/profile': typeof AuthenticatedProfileRoute
-  '/moderator/reports': typeof AuthenticatedModeratorReportsRoute
-  '/moderator/students': typeof AuthenticatedModeratorStudentsRoute
-  '/moderator/': typeof AuthenticatedModeratorIndexRoute
+  '/faculty/reports': typeof AuthenticatedFacultyReportsRoute
+  '/faculty/students': typeof AuthenticatedFacultyStudentsRoute
+  '/faculty/': typeof AuthenticatedFacultyIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -83,9 +83,9 @@ export interface FileRoutesByTo {
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/home': typeof AuthenticatedHomeRoute
   '/profile': typeof AuthenticatedProfileRoute
-  '/moderator/reports': typeof AuthenticatedModeratorReportsRoute
-  '/moderator/students': typeof AuthenticatedModeratorStudentsRoute
-  '/moderator': typeof AuthenticatedModeratorIndexRoute
+  '/faculty/reports': typeof AuthenticatedFacultyReportsRoute
+  '/faculty/students': typeof AuthenticatedFacultyStudentsRoute
+  '/faculty': typeof AuthenticatedFacultyIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -95,9 +95,9 @@ export interface FileRoutesById {
   '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
-  '/_authenticated/moderator/reports': typeof AuthenticatedModeratorReportsRoute
-  '/_authenticated/moderator/students': typeof AuthenticatedModeratorStudentsRoute
-  '/_authenticated/moderator/': typeof AuthenticatedModeratorIndexRoute
+  '/_authenticated/faculty/reports': typeof AuthenticatedFacultyReportsRoute
+  '/_authenticated/faculty/students': typeof AuthenticatedFacultyStudentsRoute
+  '/_authenticated/faculty/': typeof AuthenticatedFacultyIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -107,9 +107,9 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/home'
     | '/profile'
-    | '/moderator/reports'
-    | '/moderator/students'
-    | '/moderator/'
+    | '/faculty/reports'
+    | '/faculty/students'
+    | '/faculty/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -117,9 +117,9 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/home'
     | '/profile'
-    | '/moderator/reports'
-    | '/moderator/students'
-    | '/moderator'
+    | '/faculty/reports'
+    | '/faculty/students'
+    | '/faculty'
   id:
     | '__root__'
     | '/'
@@ -128,9 +128,9 @@ export interface FileRouteTypes {
     | '/_authenticated/attendance'
     | '/_authenticated/home'
     | '/_authenticated/profile'
-    | '/_authenticated/moderator/reports'
-    | '/_authenticated/moderator/students'
-    | '/_authenticated/moderator/'
+    | '/_authenticated/faculty/reports'
+    | '/_authenticated/faculty/students'
+    | '/_authenticated/faculty/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -183,25 +183,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/moderator/': {
-      id: '/_authenticated/moderator/'
-      path: '/moderator'
-      fullPath: '/moderator/'
-      preLoaderRoute: typeof AuthenticatedModeratorIndexRouteImport
+    '/_authenticated/faculty/': {
+      id: '/_authenticated/faculty/'
+      path: '/faculty'
+      fullPath: '/faculty/'
+      preLoaderRoute: typeof AuthenticatedFacultyIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/moderator/reports': {
-      id: '/_authenticated/moderator/reports'
-      path: '/moderator/reports'
-      fullPath: '/moderator/reports'
-      preLoaderRoute: typeof AuthenticatedModeratorReportsRouteImport
+    '/_authenticated/faculty/reports': {
+      id: '/_authenticated/faculty/reports'
+      path: '/faculty/reports'
+      fullPath: '/faculty/reports'
+      preLoaderRoute: typeof AuthenticatedFacultyReportsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/moderator/students': {
-      id: '/_authenticated/moderator/students'
-      path: '/moderator/students'
-      fullPath: '/moderator/students'
-      preLoaderRoute: typeof AuthenticatedModeratorStudentsRouteImport
+    '/_authenticated/faculty/students': {
+      id: '/_authenticated/faculty/students'
+      path: '/faculty/students'
+      fullPath: '/faculty/students'
+      preLoaderRoute: typeof AuthenticatedFacultyStudentsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
   }
@@ -211,18 +211,18 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAttendanceRoute: typeof AuthenticatedAttendanceRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
-  AuthenticatedModeratorReportsRoute: typeof AuthenticatedModeratorReportsRoute
-  AuthenticatedModeratorStudentsRoute: typeof AuthenticatedModeratorStudentsRoute
-  AuthenticatedModeratorIndexRoute: typeof AuthenticatedModeratorIndexRoute
+  AuthenticatedFacultyReportsRoute: typeof AuthenticatedFacultyReportsRoute
+  AuthenticatedFacultyStudentsRoute: typeof AuthenticatedFacultyStudentsRoute
+  AuthenticatedFacultyIndexRoute: typeof AuthenticatedFacultyIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAttendanceRoute: AuthenticatedAttendanceRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
-  AuthenticatedModeratorReportsRoute: AuthenticatedModeratorReportsRoute,
-  AuthenticatedModeratorStudentsRoute: AuthenticatedModeratorStudentsRoute,
-  AuthenticatedModeratorIndexRoute: AuthenticatedModeratorIndexRoute,
+  AuthenticatedFacultyReportsRoute: AuthenticatedFacultyReportsRoute,
+  AuthenticatedFacultyStudentsRoute: AuthenticatedFacultyStudentsRoute,
+  AuthenticatedFacultyIndexRoute: AuthenticatedFacultyIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
@@ -236,13 +236,3 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
