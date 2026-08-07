@@ -59,6 +59,7 @@ function AuthPage() {
           department: String(form.get("department") ?? ""),
           year_of_study: String(form.get("year_of_study") ?? ""),
           phone: String(form.get("phone") ?? ""),
+          blood_group: String(form.get("blood_group") ?? ""),
         },
       },
     });
