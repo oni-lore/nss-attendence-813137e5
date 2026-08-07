@@ -11,13 +11,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Attendance for NSS units using an inaudible tone from the moderator's phone. No QR codes, no roll call, no queues.",
+          "Attendance for NSS units using an inaudible tone from the faculty member's phone. No QR codes, no roll call, no queues.",
       },
       { property: "og:title", content: "NSS Attendance — Mark a whole unit in seconds" },
       {
         property: "og:description",
         content:
-          "The moderator's phone plays a tone only phones can hear. Every volunteer's phone decodes it and marks them present.",
+          "The faculty member's phone plays a tone only phones can hear. Every volunteer's phone decodes it and marks them present.",
       },
     ],
   }),
@@ -42,7 +42,7 @@ function Landing() {
           Attendance that takes ten seconds for the whole unit.
         </h1>
         <p className="mt-5 text-base leading-relaxed text-primary-foreground/80">
-          The moderator starts a session and their phone plays a tone too high for anyone to
+          The faculty member starts a session and their phone plays a tone too high for anyone to
           hear. Every volunteer's phone listens at the same time, decodes the rotating session
           code and marks them present automatically. No QR codes, no roll call, no queue.
         </p>

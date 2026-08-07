@@ -14,10 +14,10 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const Route = createFileRoute("/_authenticated/faculty/")({
-  component: ModeratorPage,
+  component: FacultySessionsPage,
 });
 
-function ModeratorPage() {
+function FacultySessionsPage() {
   const queryClient = useQueryClient();
   const runStart = useServerFn(startSession);
   const fetchCode = useServerFn(getSessionCode);
