@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               variant="ghost"
               size="sm"
               onClick={signOut}
-              className="text-primary-foreground hover:bg-primary-foreground/10"
+              className="text-foreground hover:bg-foreground/10"
             >
               <LogOut className="h-4 w-4" />
               <span className="sr-only sm:not-sr-only">Sign out</span>
@@ -75,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
                   active
                     ? "bg-accent text-accent-foreground"
-                    : "text-primary-foreground/75 hover:bg-primary-foreground/10",
+                    : "text-foreground/70 hover:bg-foreground/10",
                 )}
               >
                 {link.label}
