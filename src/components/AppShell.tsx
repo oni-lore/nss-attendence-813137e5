@@ -37,8 +37,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-primary text-primary-foreground">
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 border-b border-border glass-soft text-foreground">
+
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
           <Link to="/home" className="flex items-center gap-2 font-display text-lg font-bold">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-foreground">
