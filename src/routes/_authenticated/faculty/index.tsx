@@ -229,6 +229,8 @@ function FacultySessionsPage() {
         </CardContent>
       </Card>
 
+      <ManualAdd sessionId={sessionId!} markedIds={markedIds} />
+
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="font-display text-base">
