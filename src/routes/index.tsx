@@ -33,7 +33,7 @@ function Landing() {
   }, [ready, user, navigate]);
 
   return (
-    <div className="min-h-screen bg-primary text-primary-foreground">
+    <div className="min-h-screen text-foreground">
       <div className="mx-auto max-w-3xl px-5 py-16">
         <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-widest text-accent-foreground">
           <AudioLines className="h-3.5 w-3.5" /> National Service Scheme
@@ -41,7 +41,7 @@ function Landing() {
         <h1 className="mt-6 text-4xl font-bold leading-tight sm:text-5xl">
           Attendance that takes ten seconds for the whole unit.
         </h1>
-        <p className="mt-5 text-base leading-relaxed text-primary-foreground/80">
+        <p className="mt-5 text-base leading-relaxed text-foreground/75">
           The faculty member starts a session and their phone plays a tone too high for anyone to
           hear. Every volunteer's phone listens at the same time, decodes the rotating session
           code and marks them present automatically. No QR codes, no roll call, no queue.
@@ -52,6 +52,7 @@ function Landing() {
             <Link to="/auth">Sign in or register</Link>
           </Button>
         </div>
+
 
         <div className="mt-14 grid gap-4 sm:grid-cols-3">
           {[
@@ -71,10 +72,10 @@ function Landing() {
               body: "Codes rotate every 30 seconds and one phone can't mark two volunteers.",
             },
           ].map((item) => (
-            <div key={item.title} className="rounded-xl bg-primary-foreground/5 p-5">
+            <div key={item.title} className="glass rounded-2xl p-5 shadow-xl">
               <item.icon className="h-5 w-5 text-accent" />
               <h2 className="mt-3 font-display text-base font-semibold">{item.title}</h2>
-              <p className="mt-1.5 text-sm text-primary-foreground/70">{item.body}</p>
+              <p className="mt-1.5 text-sm text-foreground/70">{item.body}</p>
             </div>
           ))}
         </div>
