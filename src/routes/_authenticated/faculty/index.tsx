@@ -332,9 +332,30 @@ function FacultySessionsPage() {
                   <p className="font-medium">{profile?.full_name}</p>
                   <p className="text-xs text-muted-foreground">{profile?.nss_id}</p>
                 </div>
-                <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                  {row.method}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                    {row.method}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      const { error } = await supabase
+                        .from("attendance")
+                        .delete()
+                        .eq("id", row.id);
+                      if (error) toast.error(error.message);
+                      else {
+                        toast.success("Record removed.");
+                        void queryClient.invalidateQueries({
+                          queryKey: ["session-roster", sessionId],
+                        });
+                      }
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </div>
               </div>
             );
           })}
