@@ -167,3 +167,25 @@
     opacity: 0;
   }
 }
+
+@utility glass {
+  background-color: var(--color-card);
+  backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid var(--color-border);
+}
+
+@utility glass-soft {
+  background-color: oklch(1 0 0 / 8%);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: oklch(0.13 0.045 30);
+  }
+
+  body {
+    background-color: transparent;
+  }
+}
