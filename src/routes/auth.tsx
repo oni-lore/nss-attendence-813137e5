@@ -74,7 +74,7 @@ function AuthPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-primary px-4 py-10">
+    <div className="flex min-h-screen items-center justify-center px-4 py-10">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="font-display text-2xl">NSS Attendance</CardTitle>
@@ -146,7 +146,7 @@ function AuthPage() {
                       id="su-blood"
                       name="blood_group"
                       defaultValue=""
-                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
                     >
                       <option value="">Select</option>
                       {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => (
