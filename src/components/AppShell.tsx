@@ -37,8 +37,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-primary text-primary-foreground">
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 border-b border-border glass-soft text-foreground">
+
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
           <Link to="/home" className="flex items-center gap-2 font-display text-lg font-bold">
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-foreground">
@@ -54,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               variant="ghost"
               size="sm"
               onClick={signOut}
-              className="text-primary-foreground hover:bg-primary-foreground/10"
+              className="text-foreground hover:bg-foreground/10"
             >
               <LogOut className="h-4 w-4" />
               <span className="sr-only sm:not-sr-only">Sign out</span>
@@ -74,7 +75,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   "whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
                   active
                     ? "bg-accent text-accent-foreground"
-                    : "text-primary-foreground/75 hover:bg-primary-foreground/10",
+                    : "text-foreground/70 hover:bg-foreground/10",
                 )}
               >
                 {link.label}

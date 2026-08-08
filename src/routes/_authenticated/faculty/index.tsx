@@ -197,7 +197,7 @@ function FacultySessionsPage() {
           <CardTitle className="font-display text-2xl">{event?.title}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="rounded-xl bg-muted p-6 text-center">
+          <div className="glass rounded-2xl p-6 text-center">
             <p className="text-xs uppercase tracking-widest text-muted-foreground">
               Rotating code
             </p>
