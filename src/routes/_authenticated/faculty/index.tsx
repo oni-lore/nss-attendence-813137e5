@@ -13,6 +13,89 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+function ManualAdd({ sessionId, markedIds }: { sessionId: string; markedIds: Set<string> }) {
+  const queryClient = useQueryClient();
+  const [term, setTerm] = useState("");
+  const [saving, setSaving] = useState<string | null>(null);
+
+  const volunteers = useQuery({
+    queryKey: ["volunteer-directory"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, full_name, nss_id, department")
+        .order("full_name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const query = term.trim().toLowerCase();
+  const matches = (volunteers.data ?? [])
+    .filter((v) => !markedIds.has(v.id))
+    .filter((v) =>
+      query.length === 0
+        ? false
+        : `${v.full_name ?? ""} ${v.nss_id ?? ""}`.toLowerCase().includes(query),
+    )
+    .slice(0, 6);
+
+  async function addRecord(studentId: string) {
+    setSaving(studentId);
+    const { error } = await supabase.from("attendance").insert({
+      session_id: sessionId,
+      student_id: studentId,
+      method: "manual",
+    });
+    setSaving(null);
+    if (error) toast.error(error.message);
+    else {
+      toast.success("Marked present.");
+      setTerm("");
+      void queryClient.invalidateQueries({ queryKey: ["session-roster", sessionId] });
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="font-display text-base">Add a record manually</CardTitle>
+        <CardDescription>
+          For volunteers whose phone could not hear the tone.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <Input
+          placeholder="Search by name or NSS ID"
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+        />
+        {matches.map((v) => (
+          <div key={v.id} className="flex items-center justify-between gap-3 py-1.5">
+            <div className="min-w-0">
+              <p className="truncate font-medium">{v.full_name || "Unnamed"}</p>
+              <p className="text-xs text-muted-foreground">
+                {v.nss_id || "—"} · {v.department || "—"}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={saving === v.id}
+              onClick={() => void addRecord(v.id)}
+            >
+              Mark present
+            </Button>
+          </div>
+        ))}
+        {query.length > 0 && matches.length === 0 && (
+          <p className="py-2 text-sm text-muted-foreground">No matching volunteer.</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export const Route = createFileRoute("/_authenticated/faculty/")({
   component: FacultySessionsPage,
 });
@@ -52,7 +135,7 @@ function FacultySessionsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("attendance")
-        .select("id, method, marked_at, profiles(full_name, nss_id)")
+        .select("id, student_id, method, marked_at, profiles(full_name, nss_id)")
         .eq("session_id", sessionId!)
         .order("marked_at", { ascending: false });
       if (error) throw error;
@@ -188,6 +271,7 @@ function FacultySessionsPage() {
   }
 
   const event = session.data.events as { title: string } | undefined;
+  const markedIds = new Set((roster.data ?? []).map((r) => r.student_id as string));
 
   return (
     <div className="space-y-5">
@@ -229,6 +313,8 @@ function FacultySessionsPage() {
         </CardContent>
       </Card>
 
+      <ManualAdd sessionId={sessionId!} markedIds={markedIds} />
+
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="font-display text-base">
@@ -246,9 +332,30 @@ function FacultySessionsPage() {
                   <p className="font-medium">{profile?.full_name}</p>
                   <p className="text-xs text-muted-foreground">{profile?.nss_id}</p>
                 </div>
-                <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                  {row.method}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                    {row.method}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      const { error } = await supabase
+                        .from("attendance")
+                        .delete()
+                        .eq("id", row.id);
+                      if (error) toast.error(error.message);
+                      else {
+                        toast.success("Record removed.");
+                        void queryClient.invalidateQueries({
+                          queryKey: ["session-roster", sessionId],
+                        });
+                      }
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </div>
               </div>
             );
           })}
