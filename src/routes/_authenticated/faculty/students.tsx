@@ -1,113 +1,331 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Plus, Search, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuthUser, useRoles } from "@/hooks/useAuth";
+import {
+  createMember,
+  deleteMember,
+  listMembers,
+  setFacultyRole,
+} from "@/lib/members.functions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/faculty/students")({
-  component: StudentsPage,
+  head: () => ({
+    meta: [
+      { title: "Member Management — NSS Attendance" },
+      { name: "description", content: "Admin member and faculty account management." },
+      { property: "og:title", content: "Member Management — NSS Attendance" },
+      { property: "og:description", content: "Admin member and faculty account management." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: MembersPage,
 });
 
-function StudentsPage() {
+type Member = Awaited<ReturnType<typeof listMembers>>[number];
+
+function MembersPage() {
   const { user } = useAuthUser();
-  const { data: myRoles } = useRoles(user?.id);
+  const { data: myRoles, isLoading: rolesLoading } = useRoles(user?.id);
   const isAdmin = Boolean(myRoles?.includes("admin"));
   const queryClient = useQueryClient();
+  const fetchMembers = useServerFn(listMembers);
+  const runCreateMember = useServerFn(createMember);
+  const runSetFaculty = useServerFn(setFacultyRole);
+  const runDeleteMember = useServerFn(deleteMember);
+  const [search, setSearch] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
 
-  const students = useQuery({
-    queryKey: ["all-volunteers"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, full_name, nss_id, department, year_of_study, phone, blood_group")
-        .order("full_name");
-      if (error) throw error;
-      return data ?? [];
-    },
+  const members = useQuery({
+    queryKey: ["admin-members"],
+    enabled: isAdmin,
+    queryFn: () => fetchMembers(),
   });
 
-  const roles = useQuery({
-    queryKey: ["all-roles"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("user_roles").select("user_id, role");
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  const toggleFaculty = useMutation({
-    mutationFn: async ({ userId, make }: { userId: string; make: boolean }) => {
-      if (make) {
-        const { error } = await supabase
-          .from("user_roles")
-          .insert({ user_id: userId, role: "moderator" });
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from("user_roles")
-          .delete()
-          .eq("user_id", userId)
-          .eq("role", "moderator");
-        if (error) throw error;
-      }
-    },
+  const createMutation = useMutation({
+    mutationFn: (data: Parameters<typeof createMember>[0]["data"]) =>
+      runCreateMember({ data }),
     onSuccess: () => {
-      toast.success("Roles updated.");
+      toast.success("Member account created.");
+      setCreateOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["admin-members"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const facultyMutation = useMutation({
+    mutationFn: ({ userId, enabled }: { userId: string; enabled: boolean }) =>
+      runSetFaculty({ data: { userId, enabled } }),
+    onSuccess: () => {
+      toast.success("Faculty access updated.");
+      void queryClient.invalidateQueries({ queryKey: ["admin-members"] });
       void queryClient.invalidateQueries({ queryKey: ["all-roles"] });
     },
     onError: (error: Error) => toast.error(error.message),
   });
 
-  function rolesFor(id: string) {
-    return (roles.data ?? []).filter((r) => r.user_id === id).map((r) => r.role as string);
+  const deleteMutation = useMutation({
+    mutationFn: (userId: string) => runDeleteMember({ data: { userId } }),
+    onSuccess: () => {
+      toast.success("Member account deleted.");
+      setDeleteTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-members"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  if (rolesLoading) return <p className="text-sm text-muted-foreground">Checking access…</p>;
+
+  if (!isAdmin) {
+    return (
+      <Card className="mx-auto max-w-lg">
+        <CardHeader>
+          <CardTitle>Admin access required</CardTitle>
+          <CardDescription>Only the admin can add, remove, or assign members.</CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+
+  const normalizedSearch = search.trim().toLowerCase();
+  const filtered = (members.data ?? []).filter((member) =>
+    `${member.full_name} ${member.email} ${member.nss_id ?? ""} ${member.roll_number ?? ""}`
+      .toLowerCase()
+      .includes(normalizedSearch),
+  );
+
+  function submitNewMember(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const year = String(form.get("year_of_study") ?? "").trim();
+    createMutation.mutate({
+      email: String(form.get("email") ?? ""),
+      password: String(form.get("password") ?? ""),
+      fullName: String(form.get("full_name") ?? ""),
+      nssId: String(form.get("nss_id") ?? ""),
+      rollNumber: String(form.get("roll_number") ?? ""),
+      department: String(form.get("department") ?? ""),
+      yearOfStudy: year ? Number(year) : null,
+      phone: String(form.get("phone") ?? ""),
+      bloodGroup: String(form.get("blood_group") ?? "") as
+        | ""
+        | "A+"
+        | "A-"
+        | "B+"
+        | "B-"
+        | "AB+"
+        | "AB-"
+        | "O+"
+        | "O-",
+      faculty: form.get("faculty") === "on",
+    });
   }
 
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="font-display text-base">
-          Volunteers ({students.data?.length ?? 0})
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="divide-y divide-border">
-        {(students.data ?? []).map((s) => {
-          const list = rolesFor(s.id);
-          const isFaculty = list.includes("moderator") || list.includes("admin");
-          return (
-            <div key={s.id} className="flex flex-wrap items-center gap-3 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 font-medium">
-                  {s.full_name || "Unnamed"}
-                  {list.includes("admin") && <Badge>Admin</Badge>}
-                  {list.includes("moderator") && <Badge variant="secondary">Faculty</Badge>}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {s.nss_id || "—"} · {s.department || "—"} · Year {s.year_of_study || "—"}
-                  {s.blood_group ? ` · ${s.blood_group}` : ""}
-                </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold">Members</h1>
+          <p className="text-sm text-muted-foreground">
+            Create volunteer accounts and control who can conduct sessions.
+          </p>
+        </div>
+        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+          <DialogTrigger asChild>
+            <Button><Plus className="h-4 w-4" /> Add member</Button>
+          </DialogTrigger>
+          <DialogContent className="glass max-h-[90vh] overflow-y-auto sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>Add NSS member</DialogTitle>
+              <DialogDescription>
+                The account is confirmed immediately and can sign in with the password you set.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitNewMember} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Full name" name="full_name" required />
+                <Field label="NSS ID" name="nss_id" required />
+                <Field label="Roll number" name="roll_number" />
+                <Field label="Department" name="department" />
+                <Field label="Year" name="year_of_study" type="number" min="1" max="6" />
+                <Field label="Phone" name="phone" type="tel" />
               </div>
-              {isAdmin && !list.includes("admin") && (
-                <Button
-                  size="sm"
-                  variant={isFaculty ? "outline" : "secondary"}
-                  disabled={toggleFaculty.isPending}
-                  onClick={() =>
-                    toggleFaculty.mutate({ userId: s.id, make: !isFaculty })
-                  }
+              <div className="space-y-1.5">
+                <Label htmlFor="member-blood">Blood group</Label>
+                <select
+                  id="member-blood"
+                  name="blood_group"
+                  defaultValue=""
+                  className="h-9 w-full rounded-md border border-input bg-input/40 px-3 text-sm"
                 >
-                  {isFaculty ? "Remove faculty" : "Make faculty"}
+                  <option value="">Select</option>
+                  {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((group) => (
+                    <option key={group} value={group}>{group}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Email" name="email" type="email" required />
+                <Field label="Temporary password" name="password" type="password" minLength={8} required />
+              </div>
+              <label className="flex items-start gap-3 rounded-md border border-border p-3">
+                <input name="faculty" type="checkbox" className="mt-1 h-4 w-4 accent-accent" />
+                <span>
+                  <span className="block text-sm font-medium">Give faculty access</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Faculty can start sessions, broadcast tones, and manage attendance.
+                  </span>
+                </span>
+              </label>
+              <DialogFooter>
+                <Button type="submit" disabled={createMutation.isPending}>
+                  {createMutation.isPending ? "Creating…" : "Create member"}
                 </Button>
-              )}
-            </div>
-          );
-        })}
-        {students.data?.length === 0 && (
-          <p className="py-6 text-center text-sm text-muted-foreground">No volunteers yet.</p>
-        )}
-      </CardContent>
-    </Card>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Card>
+        <CardContent className="pt-6">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              placeholder="Search name, email, NSS ID, or roll number"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Directory ({members.data?.length ?? 0})</CardTitle>
+        </CardHeader>
+        <CardContent className="divide-y divide-border">
+          {filtered.map((member) => {
+            const admin = member.roles.includes("admin");
+            const faculty = admin || member.roles.includes("moderator");
+            return (
+              <div key={member.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted">
+                    <UserRound className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-medium">{member.full_name || "Unnamed"}</p>
+                      {admin && <Badge><ShieldCheck className="mr-1 h-3 w-3" /> Admin</Badge>}
+                      {!admin && faculty && <Badge variant="secondary">Faculty</Badge>}
+                    </div>
+                    <p className="truncate text-sm text-muted-foreground">{member.email}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {member.nss_id || "No NSS ID"} · {member.department || "No department"}
+                      {member.year_of_study ? ` · Year ${member.year_of_study}` : ""}
+                    </p>
+                  </div>
+                </div>
+                {!admin && (
+                  <div className="flex gap-2 self-end sm:self-auto">
+                    <Button
+                      size="sm"
+                      variant={faculty ? "outline" : "secondary"}
+                      disabled={facultyMutation.isPending}
+                      onClick={() => facultyMutation.mutate({ userId: member.id, enabled: !faculty })}
+                    >
+                      {faculty ? "Remove faculty" : "Make faculty"}
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="destructive"
+                      aria-label={`Delete ${member.full_name}`}
+                      onClick={() => setDeleteTarget(member)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {!members.isLoading && filtered.length === 0 && (
+            <p className="py-8 text-center text-sm text-muted-foreground">No matching members.</p>
+          )}
+          {members.isLoading && (
+            <p className="py-8 text-center text-sm text-muted-foreground">Loading members…</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent className="glass">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this member?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget?.full_name} will lose access permanently. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
+              }}
+            >
+              {deleteMutation.isPending ? "Deleting…" : "Delete member"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  name,
+  ...inputProps
+}: { label: string; name: string } & React.ComponentProps<typeof Input>) {
+  const id = `member-${name}`;
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} name={name} {...inputProps} />
+    </div>
   );
 }
