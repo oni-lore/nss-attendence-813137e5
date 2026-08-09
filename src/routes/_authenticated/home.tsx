@@ -53,11 +53,12 @@ function StudentHome() {
     enabled: Boolean(sessionId && user?.id),
     refetchInterval: 5000,
     queryFn: async () => {
+      if (!sessionId || !user?.id) return null;
       const { data, error } = await supabase
         .from("attendance")
         .select("id, method, marked_at")
-        .eq("session_id", sessionId!)
-        .eq("student_id", user!.id)
+        .eq("session_id", sessionId)
+        .eq("student_id", user.id)
         .maybeSingle();
       if (error) throw error;
       return data;
@@ -78,7 +79,9 @@ function StudentHome() {
       busyRef.current = true;
       setStatus("submitting");
       try {
-        const coords = await getPosition();
+        // The decoded ultrasonic frame itself proves close physical proximity.
+        // GPS remains mandatory for the manually entered fallback code only.
+        const coords = method === "proximity" ? await getPosition() : null;
         const result = await submitCheckIn({
           data: {
             code,
