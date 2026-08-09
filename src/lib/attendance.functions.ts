@@ -132,7 +132,12 @@ export const checkIn = createServerFn({ method: "POST" })
     }
 
     let distance: number | null = null;
-    if (match.require_location && match.latitude != null && match.longitude != null) {
+    if (
+      data.method === "proximity" &&
+      match.require_location &&
+      match.latitude != null &&
+      match.longitude != null
+    ) {
       if (data.latitude == null || data.longitude == null) {
         return {
           ok: false as const,

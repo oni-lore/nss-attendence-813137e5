@@ -15,8 +15,8 @@ export const SYMBOL_COUNT = 11; // digits 0-9 plus the sync marker
 export const SYNC_SYMBOL = 10;
 export const BASE_FREQ = 18200;
 export const FREQ_STEP = 130;
-export const TONE_MS = 110;
-export const GAP_MS = 45;
+export const TONE_MS = 130;
+export const GAP_MS = 80;
 export const SLOT_MS = TONE_MS + GAP_MS;
 export const FRAME_SYMBOLS = 8;
 
@@ -136,8 +136,8 @@ export class UltrasonicEmitter {
 /* Listener (student device)                                           */
 /* ------------------------------------------------------------------ */
 
-const SAMPLE_INTERVAL_MS = 18;
-const DETECT_MARGIN_DB = 11;
+const SAMPLE_INTERVAL_MS = 15;
+const DETECT_MARGIN_DB = 8;
 const MAX_SAMPLES = 400;
 
 type Sample = number | null;
@@ -184,7 +184,10 @@ export class UltrasonicListener {
     if (ctx.state === "suspended") await ctx.resume();
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
-    analyser.fftSize = 8192;
+    // A short FFT window is essential here. The previous 8192-sample window
+    // lasted longer than a complete tone slot on mobile, smearing tones across
+    // the silent gaps and making separate symbols impossible to decode.
+    analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0;
     source.connect(analyser);
 
@@ -208,7 +211,7 @@ export class UltrasonicListener {
     const magnitudes = ALL_FREQUENCIES.map((freq) => {
       const centre = Math.round(freq / binHz);
       let peak = -Infinity;
-      for (let b = centre - 1; b <= centre + 1; b++) {
+      for (let b = centre - 2; b <= centre + 2; b++) {
         const v = data[b];
         if (v !== undefined && v > peak) peak = v;
       }
@@ -228,7 +231,7 @@ export class UltrasonicListener {
       }
     });
 
-    const detected = best - floor > DETECT_MARGIN_DB && best > -95;
+    const detected = best - floor > DETECT_MARGIN_DB && best > -105;
     this.handlers.onLevel?.(detected);
     this.samples.push(detected ? bestSymbol : null);
     if (this.samples.length > MAX_SAMPLES) this.samples.shift();

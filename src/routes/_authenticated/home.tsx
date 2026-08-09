@@ -78,7 +78,9 @@ function StudentHome() {
       busyRef.current = true;
       setStatus("submitting");
       try {
-        const coords = await getPosition();
+        // The decoded ultrasonic frame itself proves close physical proximity.
+        // GPS remains mandatory for the manually entered fallback code only.
+        const coords = method === "proximity" ? await getPosition() : null;
         const result = await submitCheckIn({
           data: {
             code,

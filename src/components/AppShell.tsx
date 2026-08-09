@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, Radio } from "lucide-react";
 import type { ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuthUser, useIsStaff, useProfile } from "@/hooks/useAuth";
+import { useAuthUser, useIsStaff, useProfile, useRoles } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -15,19 +15,25 @@ const studentLinks = [
 
 const staffLinks = [
   { to: "/faculty", label: "Sessions" },
-  { to: "/faculty/students", label: "Volunteers" },
   { to: "/faculty/reports", label: "Reports" },
 ] as const;
+
+const adminLinks = [{ to: "/faculty/students", label: "Members" }] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuthUser();
   const { isStaff } = useIsStaff(user?.id);
+  const { data: roles } = useRoles(user?.id);
   const { data: profile } = useProfile(user?.id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
-  const links = [...studentLinks, ...(isStaff ? staffLinks : [])];
+  const links = [
+    ...studentLinks,
+    ...(isStaff ? staffLinks : []),
+    ...(roles?.includes("admin") ? adminLinks : []),
+  ];
 
   async function signOut() {
     await queryClient.cancelQueries();
