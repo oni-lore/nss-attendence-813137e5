@@ -102,7 +102,8 @@ export class UltrasonicEmitter {
         }
         this.queue = frameFor(code);
       }
-      const symbol = this.queue.shift()!;
+      const symbol = this.queue.shift();
+      if (symbol === undefined) continue;
       const t = Math.max(this.nextSlotTime, ctx.currentTime + 0.02);
       const tone = TONE_MS / 1000;
       osc.frequency.setValueAtTime(symbolFrequency(symbol), t);
@@ -267,7 +268,12 @@ export function decodeSamples(samples: Sample[]): string | null {
     if (current.length >= minRun) {
       const counts = new Map<number, number>();
       for (const s of current) counts.set(s, (counts.get(s) ?? 0) + 1);
-      let winner = current[0]!;
+      const firstSymbol = current[0];
+      if (firstSymbol === undefined) {
+        current = [];
+        return;
+      }
+      let winner = firstSymbol;
       let bestCount = 0;
       counts.forEach((count, symbol) => {
         if (count > bestCount) {
@@ -293,7 +299,8 @@ export function decodeSamples(samples: Sample[]): string | null {
     if (body.length !== FRAME_SYMBOLS - 1) continue;
     if (body.some((s) => s === undefined || s > 9)) continue;
     const digits = body.slice(0, 6);
-    const checksum = body[6]!;
+    const checksum = body[6];
+    if (checksum === undefined) continue;
     const code = digits.join("");
     if (checksumOf(code) === checksum) return code;
   }
