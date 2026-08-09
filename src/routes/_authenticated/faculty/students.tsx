@@ -51,6 +51,18 @@ export const Route = createFileRoute("/_authenticated/faculty/students")({
 });
 
 type Member = Awaited<ReturnType<typeof listMembers>>[number];
+type NewMemberInput = {
+  email: string;
+  password: string;
+  fullName: string;
+  nssId: string;
+  rollNumber: string;
+  department: string;
+  yearOfStudy: number | null;
+  phone: string;
+  bloodGroup: "" | "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
+  faculty: boolean;
+};
 
 function MembersPage() {
   const { user } = useAuthUser();
@@ -72,8 +84,7 @@ function MembersPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: Parameters<typeof createMember>[0]["data"]) =>
-      runCreateMember({ data }),
+    mutationFn: (data: NewMemberInput) => runCreateMember({ data }),
     onSuccess: () => {
       toast.success("Member account created.");
       setCreateOpen(false);
