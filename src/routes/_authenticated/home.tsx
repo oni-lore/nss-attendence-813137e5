@@ -123,9 +123,10 @@ function StudentHome() {
     const listener = new UltrasonicListener({
       onCode: (code) => void submit(code, "ultrasonic"),
       onLevel: setHearing,
-      onSignal: ({ strength, frameProgress: progress }) => {
-        setSignalStrength((current) => current * 0.72 + strength * 0.28);
-        setFrameProgress(progress);
+      onSignal: (signal) => {
+        setSignalStrength((current) => current * 0.72 + signal.strength * 0.28);
+        setFrameProgress(signal.frameProgress);
+        setReading(signal);
       },
     });
     try {
