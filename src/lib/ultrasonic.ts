@@ -194,9 +194,9 @@ export class UltrasonicListener {
     if (ctx.state === "suspended") await ctx.resume();
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
-    // This window gives enough frequency resolution to separate symbols while
-    // remaining shorter than a tone on common 44.1/48 kHz mobile audio paths.
-    analyser.fftSize = 4096;
+    // Keep the analysis window shorter than the silent separator. At 44.1/48
+    // kHz this is about 43-46 ms, while still clearly separating 150 Hz tones.
+    analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0;
     source.connect(analyser);
 
