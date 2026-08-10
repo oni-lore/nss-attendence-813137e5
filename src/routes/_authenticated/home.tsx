@@ -291,6 +291,22 @@ function StudentHome() {
           </CardContent>
         </Card>
       )}
+
+      {!alreadyPresent && (
+        <div className="space-y-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full"
+            onClick={() => setShowDiagnostics((v) => !v)}
+          >
+            {showDiagnostics ? "Hide" : "Show"} microphone diagnostics
+          </Button>
+          {showDiagnostics && (
+            <MicDiagnostics reading={reading} listening={status === "listening"} />
+          )}
+        </div>
+      )}
     </div>
   );
 }
