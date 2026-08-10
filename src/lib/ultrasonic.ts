@@ -271,6 +271,19 @@ export class UltrasonicListener {
       confidence: Math.max(0, Math.min(1, confidenceDb / 16)),
       symbol: detected ? bestSymbol : null,
       frameProgress,
+      sampleRate: ctx.sampleRate,
+      fftSize: analyser.fftSize,
+      binHz,
+      noiseFloorDb: floor,
+      peakDb: best,
+      confidenceDb,
+      bins: ALL_FREQUENCIES.map((frequency, symbol) => ({
+        symbol,
+        frequency,
+        bin: Math.round(frequency / binHz),
+        db: magnitudes[symbol] ?? -Infinity,
+      })),
+      recentSymbols: symbolRuns(this.samples).slice(-FRAME_SYMBOLS * 2),
     });
 
     const code = decodeSamples(this.samples);
