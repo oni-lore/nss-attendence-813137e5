@@ -76,6 +76,7 @@ function StudentHome() {
     setHearing(false);
     setSignalStrength(0);
     setFrameProgress(0);
+    setReading(null);
   }, []);
 
   useEffect(() => stopListening, [stopListening]);
