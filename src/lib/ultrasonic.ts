@@ -151,11 +151,27 @@ export interface ListenerHandlers {
   onError?: (message: string) => void;
 }
 
+export interface ToneBinReading {
+  symbol: number;
+  frequency: number;
+  bin: number;
+  db: number;
+}
+
 export interface SignalReading {
   strength: number;
   confidence: number;
   symbol: number | null;
   frameProgress: number;
+  /** Live diagnostics for the debug panel. */
+  sampleRate: number;
+  fftSize: number;
+  binHz: number;
+  noiseFloorDb: number;
+  peakDb: number;
+  confidenceDb: number;
+  bins: ToneBinReading[];
+  recentSymbols: number[];
 }
 
 export class UltrasonicListener {
