@@ -30,6 +30,8 @@ function StudentHome() {
   const [manualCode, setManualCode] = useState("");
   const [signalStrength, setSignalStrength] = useState(0);
   const [frameProgress, setFrameProgress] = useState(0);
+  const [reading, setReading] = useState<SignalReading | null>(null);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const listenerRef = useRef<UltrasonicListener | null>(null);
   const busyRef = useRef(false);
 
