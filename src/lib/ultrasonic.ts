@@ -151,11 +151,27 @@ export interface ListenerHandlers {
   onError?: (message: string) => void;
 }
 
+export interface ToneBinReading {
+  symbol: number;
+  frequency: number;
+  bin: number;
+  db: number;
+}
+
 export interface SignalReading {
   strength: number;
   confidence: number;
   symbol: number | null;
   frameProgress: number;
+  /** Live diagnostics for the debug panel. */
+  sampleRate: number;
+  fftSize: number;
+  binHz: number;
+  noiseFloorDb: number;
+  peakDb: number;
+  confidenceDb: number;
+  bins: ToneBinReading[];
+  recentSymbols: number[];
 }
 
 export class UltrasonicListener {
@@ -255,6 +271,19 @@ export class UltrasonicListener {
       confidence: Math.max(0, Math.min(1, confidenceDb / 16)),
       symbol: detected ? bestSymbol : null,
       frameProgress,
+      sampleRate: ctx.sampleRate,
+      fftSize: analyser.fftSize,
+      binHz,
+      noiseFloorDb: floor,
+      peakDb: best,
+      confidenceDb,
+      bins: ALL_FREQUENCIES.map((frequency, symbol) => ({
+        symbol,
+        frequency,
+        bin: Math.round(frequency / binHz),
+        db: magnitudes[symbol] ?? -Infinity,
+      })),
+      recentSymbols: symbolRuns(this.samples).slice(-FRAME_SYMBOLS * 2),
     });
 
     const code = decodeSamples(this.samples);

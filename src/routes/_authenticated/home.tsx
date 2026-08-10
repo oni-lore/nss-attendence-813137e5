@@ -6,9 +6,10 @@ import { AudioLines, CheckCircle2, Loader2, Radar } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceHash, useAuthUser } from "@/hooks/useAuth";
-import { UltrasonicListener } from "@/lib/ultrasonic";
+import { UltrasonicListener, type SignalReading } from "@/lib/ultrasonic";
 import { getPosition } from "@/lib/geo";
 import { checkIn } from "@/lib/attendance.functions";
+import { MicDiagnostics } from "@/components/MicDiagnostics";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
@@ -29,6 +30,8 @@ function StudentHome() {
   const [manualCode, setManualCode] = useState("");
   const [signalStrength, setSignalStrength] = useState(0);
   const [frameProgress, setFrameProgress] = useState(0);
+  const [reading, setReading] = useState<SignalReading | null>(null);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const listenerRef = useRef<UltrasonicListener | null>(null);
   const busyRef = useRef(false);
 
@@ -73,6 +76,7 @@ function StudentHome() {
     setHearing(false);
     setSignalStrength(0);
     setFrameProgress(0);
+    setReading(null);
   }, []);
 
   useEffect(() => stopListening, [stopListening]);
@@ -120,9 +124,10 @@ function StudentHome() {
     const listener = new UltrasonicListener({
       onCode: (code) => void submit(code, "ultrasonic"),
       onLevel: setHearing,
-      onSignal: ({ strength, frameProgress: progress }) => {
-        setSignalStrength((current) => current * 0.72 + strength * 0.28);
-        setFrameProgress(progress);
+      onSignal: (signal) => {
+        setSignalStrength((current) => current * 0.72 + signal.strength * 0.28);
+        setFrameProgress(signal.frameProgress);
+        setReading(signal);
       },
     });
     try {
@@ -285,6 +290,22 @@ function StudentHome() {
             </Button>
           </CardContent>
         </Card>
+      )}
+
+      {!alreadyPresent && (
+        <div className="space-y-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full"
+            onClick={() => setShowDiagnostics((v) => !v)}
+          >
+            {showDiagnostics ? "Hide" : "Show"} microphone diagnostics
+          </Button>
+          {showDiagnostics && (
+            <MicDiagnostics reading={reading} listening={status === "listening"} />
+          )}
+        </div>
       )}
     </div>
   );
