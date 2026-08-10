@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AudioLines, CheckCircle2, Loader2 } from "lucide-react";
+import { AudioLines, CheckCircle2, Loader2, Radar } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceHash, useAuthUser } from "@/hooks/useAuth";
@@ -27,6 +27,8 @@ function StudentHome() {
   const [hearing, setHearing] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [manualCode, setManualCode] = useState("");
+  const [signalStrength, setSignalStrength] = useState(0);
+  const [frameProgress, setFrameProgress] = useState(0);
   const listenerRef = useRef<UltrasonicListener | null>(null);
   const busyRef = useRef(false);
 
@@ -69,6 +71,8 @@ function StudentHome() {
     listenerRef.current?.stop();
     listenerRef.current = null;
     setHearing(false);
+    setSignalStrength(0);
+    setFrameProgress(0);
   }, []);
 
   useEffect(() => stopListening, [stopListening]);
@@ -116,6 +120,10 @@ function StudentHome() {
     const listener = new UltrasonicListener({
       onCode: (code) => void submit(code, "ultrasonic"),
       onLevel: setHearing,
+      onSignal: ({ strength, frameProgress: progress }) => {
+        setSignalStrength((current) => current * 0.72 + strength * 0.28);
+        setFrameProgress(progress);
+      },
     });
     try {
       await listener.start();
@@ -187,20 +195,23 @@ function StudentHome() {
       ) : (
         <Card>
           <CardContent className="flex flex-col items-center gap-5 py-10 text-center">
-            <div className="relative flex h-32 w-32 items-center justify-center">
-              {status === "listening" && (
-                <span className="ping-ring absolute inset-0 rounded-full bg-accent/40" />
+            <div className="signal-radar" aria-label={`Signal strength ${Math.round(signalStrength * 100)} percent`}>
+              <span className="signal-radar__sweep" />
+              <span className="signal-radar__ring signal-radar__ring--outer" />
+              <span className="signal-radar__ring signal-radar__ring--inner" />
+              {hearing && (
+                <span
+                  className="signal-radar__source"
+                  style={{ opacity: 0.45 + signalStrength * 0.55 }}
+                />
               )}
-              <span
-                className={
-                  "relative flex h-28 w-28 items-center justify-center rounded-full " +
-                  (hearing ? "bg-success text-success-foreground" : "bg-accent text-accent-foreground")
-                }
-              >
+              <span className="signal-radar__core">
                 {status === "submitting" ? (
-                  <Loader2 className="h-10 w-10 animate-spin" />
+                  <Loader2 className="h-8 w-8 animate-spin" />
+                ) : status === "listening" ? (
+                  <Radar className="h-8 w-8" />
                 ) : (
-                  <AudioLines className="h-10 w-10" />
+                  <AudioLines className="h-8 w-8" />
                 )}
               </span>
             </div>
@@ -220,8 +231,20 @@ function StudentHome() {
             {status === "listening" && (
               <>
                 <p className="font-display text-lg font-semibold">
-                  {hearing ? "Tone detected — decoding…" : "Listening for the session tone…"}
+                  {hearing ? "Signal found — decoding…" : "Scanning for the faculty phone…"}
                 </p>
+                <div className="w-full max-w-xs space-y-2" aria-live="polite">
+                  <div className="flex justify-between text-xs text-muted-foreground">
+                    <span>Signal {Math.round(signalStrength * 100)}%</span>
+                    <span>Code {Math.round(frameProgress * 100)}%</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-success transition-[width] duration-150"
+                      style={{ width: `${Math.round(signalStrength * 100)}%` }}
+                    />
+                  </div>
+                </div>
                 <p className="text-sm text-muted-foreground">
                   Move closer to the faculty member's phone. {elapsed}s
                 </p>
