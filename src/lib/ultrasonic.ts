@@ -2,21 +2,22 @@
  * Ultrasonic data-over-sound link.
  *
  * The moderator's phone emits a repeating frame of near-ultrasonic tones
- * (18.2 - 19.5 kHz) that spells out the current 6-digit session code.
+ * (16.4 - 17.9 kHz) that spells out the current 6-digit session code.
  * Student phones listen with the microphone and decode it. The band is above
  * most people's hearing, does not pass through walls, and dies off after a few
  * metres - so hearing the code is itself proof of being in the room.
  *
  * Frame: [SYNC] d1 d2 d3 d4 d5 d6 [checksum]
- * Each symbol is a 110 ms tone followed by a 45 ms silent gap.
+ * This phone-safe near-ultrasonic band is used because many mobile speakers
+ * and microphones sharply filter frequencies above 18 kHz.
  */
 
 export const SYMBOL_COUNT = 11; // digits 0-9 plus the sync marker
 export const SYNC_SYMBOL = 10;
-export const BASE_FREQ = 18200;
-export const FREQ_STEP = 130;
-export const TONE_MS = 130;
-export const GAP_MS = 80;
+export const BASE_FREQ = 16400;
+export const FREQ_STEP = 150;
+export const TONE_MS = 180;
+export const GAP_MS = 70;
 export const SLOT_MS = TONE_MS + GAP_MS;
 export const FRAME_SYMBOLS = 8;
 
@@ -108,8 +109,8 @@ export class UltrasonicEmitter {
       const tone = TONE_MS / 1000;
       osc.frequency.setValueAtTime(symbolFrequency(symbol), t);
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.35, t + 0.006);
-      gain.gain.setValueAtTime(0.35, t + tone - 0.006);
+      gain.gain.linearRampToValueAtTime(0.78, t + 0.008);
+      gain.gain.setValueAtTime(0.78, t + tone - 0.008);
       gain.gain.linearRampToValueAtTime(0, t + tone);
       this.nextSlotTime = t + SLOT_MS / 1000;
     }
@@ -137,16 +138,24 @@ export class UltrasonicEmitter {
 /* Listener (student device)                                           */
 /* ------------------------------------------------------------------ */
 
-const SAMPLE_INTERVAL_MS = 15;
-const DETECT_MARGIN_DB = 8;
-const MAX_SAMPLES = 400;
+const SAMPLE_INTERVAL_MS = 20;
+const DETECT_MARGIN_DB = 5;
+const MAX_SAMPLES = 500;
 
 type Sample = number | null;
 
 export interface ListenerHandlers {
   onCode: (code: string) => void;
   onLevel?: (heardTone: boolean) => void;
+  onSignal?: (signal: SignalReading) => void;
   onError?: (message: string) => void;
+}
+
+export interface SignalReading {
+  strength: number;
+  confidence: number;
+  symbol: number | null;
+  frameProgress: number;
 }
 
 export class UltrasonicListener {
@@ -185,9 +194,8 @@ export class UltrasonicListener {
     if (ctx.state === "suspended") await ctx.resume();
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
-    // A short FFT window is essential here. The previous 8192-sample window
-    // lasted longer than a complete tone slot on mobile, smearing tones across
-    // the silent gaps and making separate symbols impossible to decode.
+    // Keep the analysis window shorter than the silent separator. At 44.1/48
+    // kHz this is about 43-46 ms, while still clearly separating 150 Hz tones.
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0;
     source.connect(analyser);
@@ -219,7 +227,8 @@ export class UltrasonicListener {
       return peak;
     });
 
-    // Noise floor: the median across our own tone slots.
+    // Compare both the surrounding symbols and the runner-up. Requiring the
+    // winning frequency to stand alone rejects broadband hiss and voice.
     const sorted = [...magnitudes].sort((a, b) => a - b);
     const floor = sorted[Math.floor(sorted.length / 2)] ?? -120;
 
@@ -232,10 +241,21 @@ export class UltrasonicListener {
       }
     });
 
-    const detected = best - floor > DETECT_MARGIN_DB && best > -105;
+    const descending = [...magnitudes].sort((a, b) => b - a);
+    const runnerUp = descending[1] ?? -120;
+    const confidenceDb = Math.min(best - floor, best - runnerUp);
+    const detected = confidenceDb > DETECT_MARGIN_DB && best > -105;
     this.handlers.onLevel?.(detected);
     this.samples.push(detected ? bestSymbol : null);
     if (this.samples.length > MAX_SAMPLES) this.samples.shift();
+
+    const frameProgress = frameProgressFor(this.samples);
+    this.handlers.onSignal?.({
+      strength: Math.max(0, Math.min(1, (best + 105) / 48)),
+      confidence: Math.max(0, Math.min(1, confidenceDb / 16)),
+      symbol: detected ? bestSymbol : null,
+      frameProgress,
+    });
 
     const code = decodeSamples(this.samples);
     if (code) {
@@ -258,11 +278,12 @@ export class UltrasonicListener {
   }
 }
 
-/** Group the raw per-tick symbol readings into runs separated by silent gaps. */
-export function decodeSamples(samples: Sample[]): string | null {
+/** Group readings into tones while tolerating one-tick mobile mic dropouts. */
+function symbolRuns(samples: Sample[]): number[] {
   const minRun = Math.max(2, Math.floor(TONE_MS / SAMPLE_INTERVAL_MS / 2));
   const runs: number[] = [];
   let current: number[] = [];
+  let silentTicks = 0;
 
   const flush = () => {
     if (current.length >= minRun) {
@@ -287,10 +308,27 @@ export function decodeSamples(samples: Sample[]): string | null {
   };
 
   for (const s of samples) {
-    if (s === null) flush();
-    else current.push(s);
+    if (s === null) {
+      silentTicks += 1;
+      if (silentTicks >= 2) flush();
+    } else {
+      silentTicks = 0;
+      current.push(s);
+    }
   }
   flush();
+  return runs;
+}
+
+function frameProgressFor(samples: Sample[]): number {
+  const runs = symbolRuns(samples);
+  const syncIndex = runs.lastIndexOf(SYNC_SYMBOL);
+  if (syncIndex < 0) return 0;
+  return Math.min(1, (runs.length - syncIndex) / FRAME_SYMBOLS);
+}
+
+export function decodeSamples(samples: Sample[]): string | null {
+  const runs = symbolRuns(samples);
 
   // Find the most recent complete frame.
   for (let i = runs.length - FRAME_SYMBOLS; i >= 0; i--) {
