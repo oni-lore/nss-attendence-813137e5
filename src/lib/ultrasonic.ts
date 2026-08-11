@@ -299,12 +299,20 @@ export class UltrasonicListener {
       recentSymbols: symbolRuns(this.samples).slice(-FRAME_SYMBOLS * 2),
     });
 
-    const code = decodeSamples(this.samples);
-    if (code) {
-      this.samples = [];
-      this.handlers.onCode(code);
+    const beacon = decodeSamples(this.samples);
+    if (beacon) {
+      if (this.pendingBeacon === beacon) {
+        this.samples = [];
+        this.pendingBeacon = null;
+        this.handlers.onBeacon(beacon);
+      } else {
+        // Require a second, matching frame before acting on it.
+        this.pendingBeacon = beacon;
+        this.samples = [];
+      }
     }
   }
+
 
   stop() {
     if (this.timer) clearInterval(this.timer);
