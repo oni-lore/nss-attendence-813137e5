@@ -327,6 +327,8 @@ export class UltrasonicListener {
     this.analyser = null;
     this.freqData = null;
     this.samples = [];
+    this.pendingBeacon = null;
+
   }
 }
 
