@@ -152,6 +152,7 @@ export type Database = {
       }
       sessions: {
         Row: {
+          beacon: string
           closed_at: string | null
           created_at: string
           event_id: string
@@ -164,6 +165,7 @@ export type Database = {
           started_at: string
         }
         Insert: {
+          beacon: string
           closed_at?: string | null
           created_at?: string
           event_id: string
@@ -176,6 +178,7 @@ export type Database = {
           started_at?: string
         }
         Update: {
+          beacon?: string
           closed_at?: string | null
           created_at?: string
           event_id?: string
