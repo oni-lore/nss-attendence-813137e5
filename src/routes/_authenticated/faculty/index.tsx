@@ -116,7 +116,7 @@ function FacultySessionsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sessions")
-        .select("id, started_at, events(title)")
+        .select("id, started_at, beacon, events(title)")
         .is("closed_at", null)
         .order("started_at", { ascending: false })
         .limit(1)
@@ -127,6 +127,10 @@ function FacultySessionsPage() {
   });
 
   const sessionId = session.data?.id;
+  const beacon = session.data?.beacon ?? null;
+  const beaconRef = useRef<string | null>(null);
+  beaconRef.current = beacon;
+
 
   const roster = useQuery({
     queryKey: ["session-roster", sessionId],
