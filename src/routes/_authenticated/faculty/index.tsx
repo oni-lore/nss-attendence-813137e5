@@ -231,8 +231,8 @@ function FacultySessionsPage() {
 
   async function endSession() {
     if (!sessionId) return;
-    emitterRef.current?.stop();
-    setBroadcasting(false);
+    stopBroadcast();
+
     const { error } = await supabase
       .from("sessions")
       .update({ closed_at: new Date().toISOString() })
