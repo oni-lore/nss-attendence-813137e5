@@ -110,7 +110,6 @@ function FacultySessionsPage() {
 
   const [broadcasting, setBroadcasting] = useState(false);
   const [code, setCode] = useState<string | null>(null);
-  const codeRef = useRef<string | null>(null);
 
   const session = useQuery({
     queryKey: ["moderator-active-session"],
@@ -161,7 +160,6 @@ function FacultySessionsPage() {
         const result = await fetchCode({ data: { sessionId } });
         if (!cancelled) {
           setCode(result.code);
-          codeRef.current = result.code;
         }
       } catch {
         /* transient */
