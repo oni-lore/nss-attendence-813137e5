@@ -106,6 +106,8 @@ function FacultySessionsPage() {
   const fetchCode = useServerFn(getSessionCode);
   const [busy, setBusy] = useState(false);
   const emitterRef = useRef<UltrasonicEmitter | null>(null);
+  const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [broadcasting, setBroadcasting] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const codeRef = useRef<string | null>(null);
