@@ -376,11 +376,12 @@ export function decodeSamples(samples: Sample[]): string | null {
     const body = runs.slice(i + 1, i + FRAME_SYMBOLS);
     if (body.length !== FRAME_SYMBOLS - 1) continue;
     if (body.some((s) => s === undefined || s > 9)) continue;
-    const digits = body.slice(0, 6);
-    const checksum = body[6];
+    const digits = body.slice(0, BEACON_DIGITS);
+    const checksum = body[BEACON_DIGITS];
     if (checksum === undefined) continue;
-    const code = digits.join("");
-    if (checksumOf(code) === checksum) return code;
+    const beacon = digits.join("");
+    if (checksumOf(beacon) === checksum) return beacon;
   }
   return null;
 }
+
