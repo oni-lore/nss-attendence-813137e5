@@ -194,6 +194,8 @@ export class UltrasonicListener {
   private timer: ReturnType<typeof setInterval> | null = null;
   private samples: Sample[] = [];
   private freqData: Float32Array<ArrayBuffer> | null = null;
+  private pendingBeacon: string | null = null;
+
 
   constructor(private readonly handlers: ListenerHandlers) {}
 
