@@ -156,11 +156,13 @@ const MAX_SAMPLES = 500;
 type Sample = number | null;
 
 export interface ListenerHandlers {
-  onCode: (code: string) => void;
+  /** Fires once the same 2-digit beacon decodes on two consecutive frames. */
+  onBeacon: (beacon: string) => void;
   onLevel?: (heardTone: boolean) => void;
   onSignal?: (signal: SignalReading) => void;
   onError?: (message: string) => void;
 }
+
 
 export interface ToneBinReading {
   symbol: number;
