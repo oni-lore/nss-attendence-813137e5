@@ -106,9 +106,10 @@ function FacultySessionsPage() {
   const fetchCode = useServerFn(getSessionCode);
   const [busy, setBusy] = useState(false);
   const emitterRef = useRef<UltrasonicEmitter | null>(null);
+  const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [broadcasting, setBroadcasting] = useState(false);
   const [code, setCode] = useState<string | null>(null);
-  const codeRef = useRef<string | null>(null);
 
   const session = useQuery({
     queryKey: ["moderator-active-session"],
@@ -116,7 +117,7 @@ function FacultySessionsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sessions")
-        .select("id, started_at, events(title)")
+        .select("id, started_at, beacon, events(title)")
         .is("closed_at", null)
         .order("started_at", { ascending: false })
         .limit(1)
@@ -127,6 +128,10 @@ function FacultySessionsPage() {
   });
 
   const sessionId = session.data?.id;
+  const beacon = session.data?.beacon ?? null;
+  const beaconRef = useRef<string | null>(null);
+  beaconRef.current = beacon;
+
 
   const roster = useQuery({
     queryKey: ["session-roster", sessionId],
@@ -155,7 +160,6 @@ function FacultySessionsPage() {
         const result = await fetchCode({ data: { sessionId } });
         if (!cancelled) {
           setCode(result.code);
-          codeRef.current = result.code;
         }
       } catch {
         /* transient */
@@ -195,28 +199,40 @@ function FacultySessionsPage() {
     }
   }
 
+  function stopBroadcast() {
+    if (autoStopRef.current) clearTimeout(autoStopRef.current);
+    autoStopRef.current = null;
+    emitterRef.current?.stop();
+    emitterRef.current = null;
+    setBroadcasting(false);
+  }
+
   async function toggleBroadcast() {
     if (broadcasting) {
-      emitterRef.current?.stop();
-      emitterRef.current = null;
-      setBroadcasting(false);
+      stopBroadcast();
       return;
     }
-    if (!code) return;
+    if (!beacon) return;
     try {
-      const emitter = new UltrasonicEmitter(() => codeRef.current);
+      const emitter = new UltrasonicEmitter(() => beaconRef.current);
       await emitter.start();
       emitterRef.current = emitter;
       setBroadcasting(true);
+      // Rest the speaker: stop on its own after 5 minutes of broadcasting.
+      autoStopRef.current = setTimeout(() => {
+        stopBroadcast();
+        toast.info("Broadcast paused after 5 minutes. Tap to resume.");
+      }, 5 * 60 * 1000);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not play the tone.");
     }
   }
 
+
   async function endSession() {
     if (!sessionId) return;
-    emitterRef.current?.stop();
-    setBroadcasting(false);
+    stopBroadcast();
+
     const { error } = await supabase
       .from("sessions")
       .update({ closed_at: new Date().toISOString() })
@@ -281,21 +297,31 @@ function FacultySessionsPage() {
           <CardTitle className="font-display text-2xl">{event?.title}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="glass rounded-2xl p-6 text-center">
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">
-              Rotating code
-            </p>
-            <p className="font-display text-5xl font-bold tracking-[0.3em]">{code ?? "······"}</p>
-            <p className="mt-2 text-xs text-muted-foreground">Changes every 30 seconds</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="glass rounded-2xl p-6 text-center">
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                Tone beacon
+              </p>
+              <p className="font-display text-5xl font-bold tracking-[0.3em]">{beacon ?? "··"}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Sent by sound · new each session</p>
+            </div>
+            <div className="glass rounded-2xl p-6 text-center">
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                Rotating code
+              </p>
+              <p className="font-display text-5xl font-bold tracking-[0.3em]">{code ?? "······"}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Typed fallback · every 30 seconds</p>
+            </div>
           </div>
 
           <Button
             size="lg"
             className="w-full"
             variant={broadcasting ? "secondary" : "default"}
-            disabled={!code}
+            disabled={!beacon}
             onClick={toggleBroadcast}
           >
+
             {broadcasting ? (
               <>
                 <Square className="h-4 w-4" /> Stop broadcasting

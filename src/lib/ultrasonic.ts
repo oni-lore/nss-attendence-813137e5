@@ -1,25 +1,31 @@
 /**
  * Ultrasonic data-over-sound link.
  *
- * The moderator's phone emits a repeating frame of near-ultrasonic tones
- * (16.4 - 17.9 kHz) that spells out the current 6-digit session code.
- * Student phones listen with the microphone and decode it. The band is above
- * most people's hearing, does not pass through walls, and dies off after a few
- * metres - so hearing the code is itself proof of being in the room.
+ * The moderator's phone emits a short repeating frame of near-ultrasonic tones
+ * that spells out the session's 2-digit beacon number. Student phones listen
+ * with the microphone and decode it. The band is above most people's hearing,
+ * does not pass through walls, and dies off after a few metres - so hearing the
+ * beacon is itself proof of being in the room.
  *
- * Frame: [SYNC] d1 d2 d3 d4 d5 d6 [checksum]
- * This phone-safe near-ultrasonic band is used because many mobile speakers
- * and microphones sharply filter frequencies above 18 kHz.
+ * Frame: [SYNC] d1 d2 [checksum]  (4 tones, ~1 second)
+ * A phone-safe near-ultrasonic band is used because many mobile speakers and
+ * microphones sharply filter frequencies above 18 kHz.
  */
 
 export const SYMBOL_COUNT = 11; // digits 0-9 plus the sync marker
 export const SYNC_SYMBOL = 10;
-export const BASE_FREQ = 16400;
-export const FREQ_STEP = 150;
+export const BASE_FREQ = 16000;
+export const FREQ_STEP = 160;
 export const TONE_MS = 180;
 export const GAP_MS = 70;
 export const SLOT_MS = TONE_MS + GAP_MS;
-export const FRAME_SYMBOLS = 8;
+export const FRAME_SYMBOLS = 4;
+/** Silence between frames: rests the speaker and helps the decoder resync. */
+export const FRAME_REST_MS = 400;
+/** Peak oscillator gain. Kept moderate so the driver is never hammered. */
+export const EMIT_GAIN = 0.32;
+/** Beacon length in digits. */
+export const BEACON_DIGITS = 2;
 
 export function symbolFrequency(symbol: number): number {
   return BASE_FREQ + symbol * FREQ_STEP;
@@ -35,10 +41,11 @@ export function checksumOf(code: string): number {
   return sum % 10;
 }
 
-export function frameFor(code: string): number[] {
-  const digits = code.split("").map(Number);
-  return [SYNC_SYMBOL, ...digits, checksumOf(code)];
+export function frameFor(beacon: string): number[] {
+  const digits = beacon.split("").map(Number);
+  return [SYNC_SYMBOL, ...digits, checksumOf(beacon)];
 }
+
 
 /* ------------------------------------------------------------------ */
 /* Emitter (moderator device)                                          */
@@ -52,7 +59,7 @@ export class UltrasonicEmitter {
   private nextSlotTime = 0;
   private queue: number[] = [];
 
-  constructor(private readonly getCode: () => string | null) {}
+  constructor(private readonly getBeacon: () => string | null) {}
 
   get running() {
     return this.ctx !== null;
@@ -96,25 +103,29 @@ export class UltrasonicEmitter {
     const horizon = ctx.currentTime + 1.0;
     while (this.nextSlotTime < horizon) {
       if (this.queue.length === 0) {
-        const code = this.getCode();
-        if (!code || code.length !== 6) {
+        const beacon = this.getBeacon();
+        if (!beacon || beacon.length !== BEACON_DIGITS) {
           this.nextSlotTime = Math.max(this.nextSlotTime, ctx.currentTime) + 0.2;
           return;
         }
-        this.queue = frameFor(code);
+        this.queue = frameFor(beacon);
       }
       const symbol = this.queue.shift();
       if (symbol === undefined) continue;
       const t = Math.max(this.nextSlotTime, ctx.currentTime + 0.02);
       const tone = TONE_MS / 1000;
+      // Gentle exponential-ish ramps: no hard edges into the speaker driver.
       osc.frequency.setValueAtTime(symbolFrequency(symbol), t);
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.78, t + 0.008);
-      gain.gain.setValueAtTime(0.78, t + tone - 0.008);
+      gain.gain.linearRampToValueAtTime(EMIT_GAIN, t + 0.02);
+      gain.gain.setValueAtTime(EMIT_GAIN, t + tone - 0.02);
       gain.gain.linearRampToValueAtTime(0, t + tone);
-      this.nextSlotTime = t + SLOT_MS / 1000;
+      // Rest the speaker after each complete frame.
+      const rest = this.queue.length === 0 ? FRAME_REST_MS / 1000 : 0;
+      this.nextSlotTime = t + SLOT_MS / 1000 + rest;
     }
   }
+
 
   stop() {
     if (this.timer) clearInterval(this.timer);
@@ -145,11 +156,13 @@ const MAX_SAMPLES = 500;
 type Sample = number | null;
 
 export interface ListenerHandlers {
-  onCode: (code: string) => void;
+  /** Fires once the same 2-digit beacon decodes on two consecutive frames. */
+  onBeacon: (beacon: string) => void;
   onLevel?: (heardTone: boolean) => void;
   onSignal?: (signal: SignalReading) => void;
   onError?: (message: string) => void;
 }
+
 
 export interface ToneBinReading {
   symbol: number;
@@ -181,6 +194,8 @@ export class UltrasonicListener {
   private timer: ReturnType<typeof setInterval> | null = null;
   private samples: Sample[] = [];
   private freqData: Float32Array<ArrayBuffer> | null = null;
+  private pendingBeacon: string | null = null;
+
 
   constructor(private readonly handlers: ListenerHandlers) {}
 
@@ -286,12 +301,20 @@ export class UltrasonicListener {
       recentSymbols: symbolRuns(this.samples).slice(-FRAME_SYMBOLS * 2),
     });
 
-    const code = decodeSamples(this.samples);
-    if (code) {
-      this.samples = [];
-      this.handlers.onCode(code);
+    const beacon = decodeSamples(this.samples);
+    if (beacon) {
+      if (this.pendingBeacon === beacon) {
+        this.samples = [];
+        this.pendingBeacon = null;
+        this.handlers.onBeacon(beacon);
+      } else {
+        // Require a second, matching frame before acting on it.
+        this.pendingBeacon = beacon;
+        this.samples = [];
+      }
     }
   }
+
 
   stop() {
     if (this.timer) clearInterval(this.timer);
@@ -304,6 +327,8 @@ export class UltrasonicListener {
     this.analyser = null;
     this.freqData = null;
     this.samples = [];
+    this.pendingBeacon = null;
+
   }
 }
 
@@ -365,11 +390,12 @@ export function decodeSamples(samples: Sample[]): string | null {
     const body = runs.slice(i + 1, i + FRAME_SYMBOLS);
     if (body.length !== FRAME_SYMBOLS - 1) continue;
     if (body.some((s) => s === undefined || s > 9)) continue;
-    const digits = body.slice(0, 6);
-    const checksum = body[6];
+    const digits = body.slice(0, BEACON_DIGITS);
+    const checksum = body[BEACON_DIGITS];
     if (checksum === undefined) continue;
-    const code = digits.join("");
-    if (checksumOf(code) === checksum) return code;
+    const beacon = digits.join("");
+    if (checksumOf(beacon) === checksum) return beacon;
   }
   return null;
 }
+
