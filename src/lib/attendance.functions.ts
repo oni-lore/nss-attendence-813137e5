@@ -110,7 +110,10 @@ export const getSessionCode = createServerFn({ method: "POST" })
   });
 
 const checkInSchema = z.object({
-  code: z.string().regex(/^\d{6}$/),
+  /** 6-digit rotating code, for the typed fallback path. */
+  code: z.string().regex(/^\d{6}$/).nullable().default(null),
+  /** 2-digit session beacon, decoded from the tone. */
+  beacon: z.string().regex(/^\d{2}$/).nullable().default(null),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
   method: z.enum(["ultrasonic", "proximity"]),
@@ -126,24 +129,51 @@ export const checkIn = createServerFn({ method: "POST" })
     const { data: openSessions, error } = await supabaseAdmin
       .from("sessions")
       .select(
-        "id, latitude, longitude, radius_m, require_location, event_id, session_secrets(secret)",
+        "id, beacon, latitude, longitude, radius_m, require_location, event_id, session_secrets(secret)",
       )
       .is("closed_at", null);
     if (error) throw new Error(error.message);
 
-    const match = (openSessions ?? []).find((session) => {
-      const secretRow = Array.isArray(session.session_secrets)
-        ? session.session_secrets[0]
-        : session.session_secrets;
-      return secretRow?.secret ? isCodeValid(secretRow.secret, data.code) : false;
-    });
+    type OpenSession = NonNullable<typeof openSessions>[number];
+    let match: OpenSession | undefined;
 
-    if (!match) {
-      return {
-        ok: false as const,
-        reason: "That code is not valid right now. Codes change every 30 seconds.",
-      };
+    if (data.method === "ultrasonic") {
+      if (!data.beacon) {
+        return { ok: false as const, reason: "No beacon was decoded. Try again." };
+      }
+      const hits = (openSessions ?? []).filter((s) => s.beacon === data.beacon);
+      if (hits.length > 1) {
+        return {
+          ok: false as const,
+          reason: "Two sessions are broadcasting the same beacon. Use the typed code instead.",
+        };
+      }
+      match = hits[0];
+      if (!match) {
+        return {
+          ok: false as const,
+          reason: "No live session matches that tone. Move closer and keep listening.",
+        };
+      }
+    } else {
+      if (!data.code) {
+        return { ok: false as const, reason: "Enter the 6-digit code." };
+      }
+      const code = data.code;
+      match = (openSessions ?? []).find((session) => {
+        const secretRow = Array.isArray(session.session_secrets)
+          ? session.session_secrets[0]
+          : session.session_secrets;
+        return secretRow?.secret ? isCodeValid(secretRow.secret, code) : false;
+      });
+      if (!match) {
+        return {
+          ok: false as const,
+          reason: "That code is not valid right now. Codes change every 30 seconds.",
+        };
+      }
     }
+
 
     let distance: number | null = null;
     if (
