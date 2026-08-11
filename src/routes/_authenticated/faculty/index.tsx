@@ -199,23 +199,35 @@ function FacultySessionsPage() {
     }
   }
 
+  function stopBroadcast() {
+    if (autoStopRef.current) clearTimeout(autoStopRef.current);
+    autoStopRef.current = null;
+    emitterRef.current?.stop();
+    emitterRef.current = null;
+    setBroadcasting(false);
+  }
+
   async function toggleBroadcast() {
     if (broadcasting) {
-      emitterRef.current?.stop();
-      emitterRef.current = null;
-      setBroadcasting(false);
+      stopBroadcast();
       return;
     }
-    if (!code) return;
+    if (!beacon) return;
     try {
-      const emitter = new UltrasonicEmitter(() => codeRef.current);
+      const emitter = new UltrasonicEmitter(() => beaconRef.current);
       await emitter.start();
       emitterRef.current = emitter;
       setBroadcasting(true);
+      // Rest the speaker: stop on its own after 5 minutes of broadcasting.
+      autoStopRef.current = setTimeout(() => {
+        stopBroadcast();
+        toast.info("Broadcast paused after 5 minutes. Tap to resume.");
+      }, 5 * 60 * 1000);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not play the tone.");
     }
   }
+
 
   async function endSession() {
     if (!sessionId) return;
