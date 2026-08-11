@@ -1,25 +1,31 @@
 /**
  * Ultrasonic data-over-sound link.
  *
- * The moderator's phone emits a repeating frame of near-ultrasonic tones
- * (16.4 - 17.9 kHz) that spells out the current 6-digit session code.
- * Student phones listen with the microphone and decode it. The band is above
- * most people's hearing, does not pass through walls, and dies off after a few
- * metres - so hearing the code is itself proof of being in the room.
+ * The moderator's phone emits a short repeating frame of near-ultrasonic tones
+ * that spells out the session's 2-digit beacon number. Student phones listen
+ * with the microphone and decode it. The band is above most people's hearing,
+ * does not pass through walls, and dies off after a few metres - so hearing the
+ * beacon is itself proof of being in the room.
  *
- * Frame: [SYNC] d1 d2 d3 d4 d5 d6 [checksum]
- * This phone-safe near-ultrasonic band is used because many mobile speakers
- * and microphones sharply filter frequencies above 18 kHz.
+ * Frame: [SYNC] d1 d2 [checksum]  (4 tones, ~1 second)
+ * A phone-safe near-ultrasonic band is used because many mobile speakers and
+ * microphones sharply filter frequencies above 18 kHz.
  */
 
 export const SYMBOL_COUNT = 11; // digits 0-9 plus the sync marker
 export const SYNC_SYMBOL = 10;
-export const BASE_FREQ = 16400;
-export const FREQ_STEP = 150;
+export const BASE_FREQ = 16000;
+export const FREQ_STEP = 160;
 export const TONE_MS = 180;
 export const GAP_MS = 70;
 export const SLOT_MS = TONE_MS + GAP_MS;
-export const FRAME_SYMBOLS = 8;
+export const FRAME_SYMBOLS = 4;
+/** Silence between frames: rests the speaker and helps the decoder resync. */
+export const FRAME_REST_MS = 400;
+/** Peak oscillator gain. Kept moderate so the driver is never hammered. */
+export const EMIT_GAIN = 0.32;
+/** Beacon length in digits. */
+export const BEACON_DIGITS = 2;
 
 export function symbolFrequency(symbol: number): number {
   return BASE_FREQ + symbol * FREQ_STEP;
@@ -35,10 +41,11 @@ export function checksumOf(code: string): number {
   return sum % 10;
 }
 
-export function frameFor(code: string): number[] {
-  const digits = code.split("").map(Number);
-  return [SYNC_SYMBOL, ...digits, checksumOf(code)];
+export function frameFor(beacon: string): number[] {
+  const digits = beacon.split("").map(Number);
+  return [SYNC_SYMBOL, ...digits, checksumOf(beacon)];
 }
+
 
 /* ------------------------------------------------------------------ */
 /* Emitter (moderator device)                                          */
