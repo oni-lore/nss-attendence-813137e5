@@ -59,7 +59,7 @@ export class UltrasonicEmitter {
   private nextSlotTime = 0;
   private queue: number[] = [];
 
-  constructor(private readonly getCode: () => string | null) {}
+  constructor(private readonly getBeacon: () => string | null) {}
 
   get running() {
     return this.ctx !== null;
@@ -103,25 +103,29 @@ export class UltrasonicEmitter {
     const horizon = ctx.currentTime + 1.0;
     while (this.nextSlotTime < horizon) {
       if (this.queue.length === 0) {
-        const code = this.getCode();
-        if (!code || code.length !== 6) {
+        const beacon = this.getBeacon();
+        if (!beacon || beacon.length !== BEACON_DIGITS) {
           this.nextSlotTime = Math.max(this.nextSlotTime, ctx.currentTime) + 0.2;
           return;
         }
-        this.queue = frameFor(code);
+        this.queue = frameFor(beacon);
       }
       const symbol = this.queue.shift();
       if (symbol === undefined) continue;
       const t = Math.max(this.nextSlotTime, ctx.currentTime + 0.02);
       const tone = TONE_MS / 1000;
+      // Gentle exponential-ish ramps: no hard edges into the speaker driver.
       osc.frequency.setValueAtTime(symbolFrequency(symbol), t);
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(0.78, t + 0.008);
-      gain.gain.setValueAtTime(0.78, t + tone - 0.008);
+      gain.gain.linearRampToValueAtTime(EMIT_GAIN, t + 0.02);
+      gain.gain.setValueAtTime(EMIT_GAIN, t + tone - 0.02);
       gain.gain.linearRampToValueAtTime(0, t + tone);
-      this.nextSlotTime = t + SLOT_MS / 1000;
+      // Rest the speaker after each complete frame.
+      const rest = this.queue.length === 0 ? FRAME_REST_MS / 1000 : 0;
+      this.nextSlotTime = t + SLOT_MS / 1000 + rest;
     }
   }
+
 
   stop() {
     if (this.timer) clearInterval(this.timer);
