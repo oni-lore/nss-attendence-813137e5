@@ -82,17 +82,18 @@ function StudentHome() {
   useEffect(() => stopListening, [stopListening]);
 
   const submit = useCallback(
-    async (code: string, method: "ultrasonic" | "proximity") => {
+    async (value: string, method: "ultrasonic" | "proximity") => {
       if (busyRef.current) return;
       busyRef.current = true;
       setStatus("submitting");
       try {
-        // The decoded ultrasonic frame itself proves close physical proximity.
+        // The decoded ultrasonic beacon itself proves close physical proximity.
         // GPS remains mandatory for the manually entered fallback code only.
         const coords = method === "proximity" ? await getPosition() : null;
         const result = await submitCheckIn({
           data: {
-            code,
+            code: method === "proximity" ? value : null,
+            beacon: method === "ultrasonic" ? value : null,
             latitude: coords?.latitude ?? null,
             longitude: coords?.longitude ?? null,
             method,
@@ -122,7 +123,7 @@ function StudentHome() {
     setElapsed(0);
     setStatus("listening");
     const listener = new UltrasonicListener({
-      onCode: (code) => void submit(code, "ultrasonic"),
+      onBeacon: (beacon) => void submit(beacon, "ultrasonic"),
       onLevel: setHearing,
       onSignal: (signal) => {
         setSignalStrength((current) => current * 0.72 + signal.strength * 0.28);
@@ -130,6 +131,7 @@ function StudentHome() {
         setReading(signal);
       },
     });
+
     try {
       await listener.start();
       listenerRef.current = listener;
