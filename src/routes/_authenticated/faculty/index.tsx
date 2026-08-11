@@ -299,21 +299,31 @@ function FacultySessionsPage() {
           <CardTitle className="font-display text-2xl">{event?.title}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="glass rounded-2xl p-6 text-center">
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">
-              Rotating code
-            </p>
-            <p className="font-display text-5xl font-bold tracking-[0.3em]">{code ?? "······"}</p>
-            <p className="mt-2 text-xs text-muted-foreground">Changes every 30 seconds</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="glass rounded-2xl p-6 text-center">
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                Tone beacon
+              </p>
+              <p className="font-display text-5xl font-bold tracking-[0.3em]">{beacon ?? "··"}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Sent by sound · new each session</p>
+            </div>
+            <div className="glass rounded-2xl p-6 text-center">
+              <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                Rotating code
+              </p>
+              <p className="font-display text-5xl font-bold tracking-[0.3em]">{code ?? "······"}</p>
+              <p className="mt-2 text-xs text-muted-foreground">Typed fallback · every 30 seconds</p>
+            </div>
           </div>
 
           <Button
             size="lg"
             className="w-full"
             variant={broadcasting ? "secondary" : "default"}
-            disabled={!code}
+            disabled={!beacon}
             onClick={toggleBroadcast}
           >
+
             {broadcasting ? (
               <>
                 <Square className="h-4 w-4" /> Stop broadcasting
