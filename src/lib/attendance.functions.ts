@@ -43,11 +43,24 @@ export const startSession = createServerFn({ method: "POST" })
 
     const hasCoords = data.latitude != null && data.longitude != null;
 
+    // Pick a 2-digit beacon that no other open session is using.
+    const { data: openRows } = await supabaseAdmin
+      .from("sessions")
+      .select("beacon")
+      .is("closed_at", null);
+    const taken = new Set((openRows ?? []).map((r) => r.beacon));
+    const free = Array.from({ length: 100 }, (_, i) =>
+      String(i).padStart(2, "0"),
+    ).filter((b) => !taken.has(b));
+    if (free.length === 0) throw new Error("Too many sessions are open at once.");
+    const beacon = free[Math.floor(Math.random() * free.length)]!;
+
     const { data: session, error } = await supabaseAdmin
       .from("sessions")
       .insert({
         event_id: event.id,
         moderator_id: context.userId,
+        beacon,
         latitude: data.latitude,
         longitude: data.longitude,
         radius_m: data.radiusM,
@@ -56,6 +69,7 @@ export const startSession = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
+
 
     const { error: secretError } = await supabaseAdmin
       .from("session_secrets")
