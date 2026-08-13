@@ -106,6 +106,7 @@ function FacultySessionsPage() {
   const fetchCode = useServerFn(getSessionCode);
   const [busy, setBusy] = useState(false);
   const emitterRef = useRef<UltrasonicEmitter | null>(null);
+  const [boost, setBoost] = useState(false);
   const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [broadcasting, setBroadcasting] = useState(false);
@@ -215,6 +216,7 @@ function FacultySessionsPage() {
     if (!beacon) return;
     try {
       const emitter = new UltrasonicEmitter(() => beaconRef.current);
+      emitter.setBoost(boost);
       await emitter.start();
       emitterRef.current = emitter;
       setBroadcasting(true);
