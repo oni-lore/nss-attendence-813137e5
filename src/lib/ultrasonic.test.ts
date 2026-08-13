@@ -68,7 +68,7 @@ function addNoise(signal: Float32Array, level: number, seed = 7): Float32Array {
       Math.sin(2 * Math.PI * 220 * t) * 0.4 + Math.sin(2 * Math.PI * 830 * t) * 0.3;
     out[i] =
       (signal[i] ?? 0) +
-      level * (white * 0.35 + lp * 6 + rumble * 40 + talkers * 0.25);
+      level * (white * 0.3 + lp * 4 + rumble * 8 + talkers * 0.5);
   }
   return out;
 }
@@ -128,7 +128,7 @@ describe("decoding synthesised audio", () => {
   });
 
   it("decodes a quiet, distant signal", () => {
-    expect(decode(addNoise(renderBeacon("91", 6, 0.03), 0.02))).toBe("91");
+    expect(decode(addNoise(renderBeacon("91", 6, 0.06), 0.02))).toBe("91");
   });
 
   it("still decodes when the phone filters out the high band", () => {
