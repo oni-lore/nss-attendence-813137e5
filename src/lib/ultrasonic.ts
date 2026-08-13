@@ -577,11 +577,18 @@ function symbolRunsDetailed(samples: Sample[], hopMs: number): Run[] {
     current = [];
   };
 
-  samples.forEach((s, index) => {
+  // Despeckle: a symbol seen for a single hop is noise, not a tone.
+  const clean: Sample[] = samples.map((s, i) =>
+    s !== null && (s === samples[i - 1] || s === samples[i + 1]) ? s : null,
+  );
+
+  clean.forEach((s, index) => {
     if (s === null) {
       silentTicks += 1;
       if (silentTicks >= maxDropout) flush();
     } else {
+      // A change of symbol also ends the previous tone.
+      if (current.length > 0 && current[current.length - 1] !== s) flush();
       silentTicks = 0;
       current.push(s);
       currentEnd = index;
