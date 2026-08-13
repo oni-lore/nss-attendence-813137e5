@@ -243,7 +243,7 @@ function StudentHome() {
                 <div className="w-full max-w-xs space-y-2" aria-live="polite">
                   <div className="flex justify-between text-xs text-muted-foreground">
                     <span>Signal {Math.round(signalStrength * 100)}%</span>
-                    <span>Code {Math.round(frameProgress * 100)}%</span>
+                    <span>Decode {Math.round(frameProgress * 100)}%</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-muted">
                     <div
@@ -251,7 +251,14 @@ function StudentHome() {
                       style={{ width: `${Math.round(signalStrength * 100)}%` }}
                     />
                   </div>
+                  {reading && reading.confirmations > 0 && (
+                    <p className="text-xs text-success">
+                      Beacon {reading.candidate} locked · {reading.confirmations}/
+                      {reading.requiredConfirmations} confirmations
+                    </p>
+                  )}
                 </div>
+
                 <p className="text-sm text-muted-foreground">
                   Move closer to the faculty member's phone. {elapsed}s
                 </p>
