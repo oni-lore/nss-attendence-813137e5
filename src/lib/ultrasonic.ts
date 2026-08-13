@@ -294,12 +294,50 @@ export class UltrasonicListener {
     this.samples.push(detected ? bestSymbol : null);
     if (this.samples.length > MAX_SAMPLES) this.samples.shift();
 
-    const frameProgress = frameProgressFor(this.samples);
+    const now = Date.now();
+    // Drop only stale candidates; a noisy frame never wipes banked progress.
+    this.votes.forEach((v, key) => {
+      if (now - v.last > VOTE_TTL_MS) this.votes.delete(key);
+    });
+
+    const decoded = decodeFrame(this.samples);
+    let fired = false;
+    if (decoded) {
+      const entry = this.votes.get(decoded.beacon) ?? { count: 0, last: now };
+      entry.count += 1;
+      entry.last = now;
+      this.votes.set(decoded.beacon, entry);
+      // Consume only the samples belonging to the decoded frame, so a partially
+      // received next frame keeps its progress instead of restarting.
+      this.samples = this.samples.slice(decoded.endIndex + 1);
+      if (entry.count >= REQUIRED_CONFIRMATIONS) {
+        this.votes.clear();
+        this.heldProgress = 1;
+        fired = true;
+      }
+    }
+
+    let candidate: string | null = null;
+    let confirmations = 0;
+    this.votes.forEach((v, key) => {
+      if (v.count > confirmations) {
+        confirmations = v.count;
+        candidate = key;
+      }
+    });
+
+    // Progress is held at its best recent value and eased down, never reset.
+    const live = decoded ? 1 : frameProgressFor(this.samples);
+    this.heldProgress = Math.max(live, this.heldProgress * PROGRESS_DECAY);
+
     this.handlers.onSignal?.({
       strength: Math.max(0, Math.min(1, (best + 105) / 48)),
       confidence: Math.max(0, Math.min(1, confidenceDb / 16)),
       symbol: detected ? bestSymbol : null,
-      frameProgress,
+      frameProgress: this.heldProgress,
+      confirmations,
+      requiredConfirmations: REQUIRED_CONFIRMATIONS,
+      candidate,
       sampleRate: ctx.sampleRate,
       fftSize: analyser.fftSize,
       binHz,
@@ -315,18 +353,7 @@ export class UltrasonicListener {
       recentSymbols: symbolRuns(this.samples).slice(-FRAME_SYMBOLS * 2),
     });
 
-    const beacon = decodeSamples(this.samples);
-    if (beacon) {
-      if (this.pendingBeacon === beacon) {
-        this.samples = [];
-        this.pendingBeacon = null;
-        this.handlers.onBeacon(beacon);
-      } else {
-        // Require a second, matching frame before acting on it.
-        this.pendingBeacon = beacon;
-        this.samples = [];
-      }
-    }
+    if (fired && decoded) this.handlers.onBeacon(decoded.beacon);
   }
 
 
@@ -341,10 +368,11 @@ export class UltrasonicListener {
     this.analyser = null;
     this.freqData = null;
     this.samples = [];
-    this.pendingBeacon = null;
-
+    this.votes.clear();
+    this.heldProgress = 0;
   }
 }
+
 
 /** Group readings into tones while tolerating one-tick mobile mic dropouts. */
 function symbolRuns(samples: Sample[]): number[] {
