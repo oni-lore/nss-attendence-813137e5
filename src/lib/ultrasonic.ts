@@ -389,12 +389,10 @@ export class BeaconDecoder {
     const detected =
       bestMargin > DETECT_MARGIN_DB && bestMargin - runnerUp > SEPARATION_DB;
 
-    // Only non-signal tones update the noise floor, so a steady beacon cannot
-    // slowly raise the bar against itself.
-    levels.forEach((db, i) => {
-      const isActiveTone = detected && ALL_FREQUENCIES[i]?.symbol === bestSymbol;
-      if (!isActiveTone) this.floors[i]?.push(db);
-    });
+    // Every tone updates its own floor. The 40th-percentile estimate stays low
+    // even while that tone is active, since each tone is only on ~1/6 of the
+    // time, and it keeps the reference honest for all symbols alike.
+    levels.forEach((db, i) => this.floors[i]?.push(db));
 
     this.samples.push(detected ? bestSymbol : null);
     if (this.samples.length > MAX_SAMPLES) this.samples.shift();
