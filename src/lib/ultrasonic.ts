@@ -152,11 +152,17 @@ export class UltrasonicEmitter {
 const SAMPLE_INTERVAL_MS = 20;
 const DETECT_MARGIN_DB = 5;
 const MAX_SAMPLES = 500;
+/** How many matching frames confirm a beacon (they need not be consecutive). */
+export const REQUIRED_CONFIRMATIONS = 2;
+/** A candidate beacon stays valid this long while waiting for confirmation. */
+const VOTE_TTL_MS = 20000;
+/** Per-tick decay of the displayed frame progress, so it eases down instead of snapping to 0. */
+const PROGRESS_DECAY = 0.992;
 
 type Sample = number | null;
 
 export interface ListenerHandlers {
-  /** Fires once the same 2-digit beacon decodes on two consecutive frames. */
+  /** Fires once the same 2-digit beacon decodes on two frames within the vote window. */
   onBeacon: (beacon: string) => void;
   onLevel?: (heardTone: boolean) => void;
   onSignal?: (signal: SignalReading) => void;
@@ -176,6 +182,10 @@ export interface SignalReading {
   confidence: number;
   symbol: number | null;
   frameProgress: number;
+  /** Matching frames banked so far for the leading candidate. */
+  confirmations: number;
+  requiredConfirmations: number;
+  candidate: string | null;
   /** Live diagnostics for the debug panel. */
   sampleRate: number;
   fftSize: number;
@@ -194,7 +204,11 @@ export class UltrasonicListener {
   private timer: ReturnType<typeof setInterval> | null = null;
   private samples: Sample[] = [];
   private freqData: Float32Array<ArrayBuffer> | null = null;
-  private pendingBeacon: string | null = null;
+  /** Banked votes per candidate beacon — never reset by a noisy frame. */
+  private votes = new Map<string, { count: number; last: number }>();
+  private heldProgress = 0;
+
+
 
 
   constructor(private readonly handlers: ListenerHandlers) {}
