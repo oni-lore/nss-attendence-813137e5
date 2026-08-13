@@ -152,11 +152,17 @@ export class UltrasonicEmitter {
 const SAMPLE_INTERVAL_MS = 20;
 const DETECT_MARGIN_DB = 5;
 const MAX_SAMPLES = 500;
+/** How many matching frames confirm a beacon (they need not be consecutive). */
+export const REQUIRED_CONFIRMATIONS = 2;
+/** A candidate beacon stays valid this long while waiting for confirmation. */
+const VOTE_TTL_MS = 20000;
+/** Per-tick decay of the displayed frame progress, so it eases down instead of snapping to 0. */
+const PROGRESS_DECAY = 0.992;
 
 type Sample = number | null;
 
 export interface ListenerHandlers {
-  /** Fires once the same 2-digit beacon decodes on two consecutive frames. */
+  /** Fires once the same 2-digit beacon decodes on two frames within the vote window. */
   onBeacon: (beacon: string) => void;
   onLevel?: (heardTone: boolean) => void;
   onSignal?: (signal: SignalReading) => void;
@@ -176,6 +182,10 @@ export interface SignalReading {
   confidence: number;
   symbol: number | null;
   frameProgress: number;
+  /** Matching frames banked so far for the leading candidate. */
+  confirmations: number;
+  requiredConfirmations: number;
+  candidate: string | null;
   /** Live diagnostics for the debug panel. */
   sampleRate: number;
   fftSize: number;
@@ -194,7 +204,11 @@ export class UltrasonicListener {
   private timer: ReturnType<typeof setInterval> | null = null;
   private samples: Sample[] = [];
   private freqData: Float32Array<ArrayBuffer> | null = null;
-  private pendingBeacon: string | null = null;
+  /** Banked votes per candidate beacon — never reset by a noisy frame. */
+  private votes = new Map<string, { count: number; last: number }>();
+  private heldProgress = 0;
+
+
 
 
   constructor(private readonly handlers: ListenerHandlers) {}
@@ -280,12 +294,50 @@ export class UltrasonicListener {
     this.samples.push(detected ? bestSymbol : null);
     if (this.samples.length > MAX_SAMPLES) this.samples.shift();
 
-    const frameProgress = frameProgressFor(this.samples);
+    const now = Date.now();
+    // Drop only stale candidates; a noisy frame never wipes banked progress.
+    this.votes.forEach((v, key) => {
+      if (now - v.last > VOTE_TTL_MS) this.votes.delete(key);
+    });
+
+    const decoded = decodeFrame(this.samples);
+    let fired = false;
+    if (decoded) {
+      const entry = this.votes.get(decoded.beacon) ?? { count: 0, last: now };
+      entry.count += 1;
+      entry.last = now;
+      this.votes.set(decoded.beacon, entry);
+      // Consume only the samples belonging to the decoded frame, so a partially
+      // received next frame keeps its progress instead of restarting.
+      this.samples = this.samples.slice(decoded.endIndex + 1);
+      if (entry.count >= REQUIRED_CONFIRMATIONS) {
+        this.votes.clear();
+        this.heldProgress = 1;
+        fired = true;
+      }
+    }
+
+    let candidate: string | null = null;
+    let confirmations = 0;
+    this.votes.forEach((v, key) => {
+      if (v.count > confirmations) {
+        confirmations = v.count;
+        candidate = key;
+      }
+    });
+
+    // Progress is held at its best recent value and eased down, never reset.
+    const live = decoded ? 1 : frameProgressFor(this.samples);
+    this.heldProgress = Math.max(live, this.heldProgress * PROGRESS_DECAY);
+
     this.handlers.onSignal?.({
       strength: Math.max(0, Math.min(1, (best + 105) / 48)),
       confidence: Math.max(0, Math.min(1, confidenceDb / 16)),
       symbol: detected ? bestSymbol : null,
-      frameProgress,
+      frameProgress: this.heldProgress,
+      confirmations,
+      requiredConfirmations: REQUIRED_CONFIRMATIONS,
+      candidate,
       sampleRate: ctx.sampleRate,
       fftSize: analyser.fftSize,
       binHz,
@@ -301,18 +353,7 @@ export class UltrasonicListener {
       recentSymbols: symbolRuns(this.samples).slice(-FRAME_SYMBOLS * 2),
     });
 
-    const beacon = decodeSamples(this.samples);
-    if (beacon) {
-      if (this.pendingBeacon === beacon) {
-        this.samples = [];
-        this.pendingBeacon = null;
-        this.handlers.onBeacon(beacon);
-      } else {
-        // Require a second, matching frame before acting on it.
-        this.pendingBeacon = beacon;
-        this.samples = [];
-      }
-    }
+    if (fired && decoded) this.handlers.onBeacon(decoded.beacon);
   }
 
 
@@ -327,16 +368,24 @@ export class UltrasonicListener {
     this.analyser = null;
     this.freqData = null;
     this.samples = [];
-    this.pendingBeacon = null;
-
+    this.votes.clear();
+    this.heldProgress = 0;
   }
 }
 
+
+interface Run {
+  symbol: number;
+  /** Index of the last sample belonging to this tone. */
+  end: number;
+}
+
 /** Group readings into tones while tolerating one-tick mobile mic dropouts. */
-function symbolRuns(samples: Sample[]): number[] {
+function symbolRunsDetailed(samples: Sample[]): Run[] {
   const minRun = Math.max(2, Math.floor(TONE_MS / SAMPLE_INTERVAL_MS / 2));
-  const runs: number[] = [];
+  const runs: Run[] = [];
   let current: number[] = [];
+  let currentEnd = -1;
   let silentTicks = 0;
 
   const flush = () => {
@@ -344,34 +393,37 @@ function symbolRuns(samples: Sample[]): number[] {
       const counts = new Map<number, number>();
       for (const s of current) counts.set(s, (counts.get(s) ?? 0) + 1);
       const firstSymbol = current[0];
-      if (firstSymbol === undefined) {
-        current = [];
-        return;
+      if (firstSymbol !== undefined) {
+        let winner = firstSymbol;
+        let bestCount = 0;
+        counts.forEach((count, symbol) => {
+          if (count > bestCount) {
+            bestCount = count;
+            winner = symbol;
+          }
+        });
+        runs.push({ symbol: winner, end: currentEnd });
       }
-      let winner = firstSymbol;
-      let bestCount = 0;
-      counts.forEach((count, symbol) => {
-        if (count > bestCount) {
-          bestCount = count;
-          winner = symbol;
-        }
-      });
-      runs.push(winner);
     }
     current = [];
   };
 
-  for (const s of samples) {
+  samples.forEach((s, index) => {
     if (s === null) {
       silentTicks += 1;
       if (silentTicks >= 2) flush();
     } else {
       silentTicks = 0;
       current.push(s);
+      currentEnd = index;
     }
-  }
+  });
   flush();
   return runs;
+}
+
+function symbolRuns(samples: Sample[]): number[] {
+  return symbolRunsDetailed(samples).map((r) => r.symbol);
 }
 
 function frameProgressFor(samples: Sample[]): number {
@@ -381,21 +433,30 @@ function frameProgressFor(samples: Sample[]): number {
   return Math.min(1, (runs.length - syncIndex) / FRAME_SYMBOLS);
 }
 
-export function decodeSamples(samples: Sample[]): string | null {
-  const runs = symbolRuns(samples);
+/** Decode the most recent complete frame, reporting where it ended. */
+export function decodeFrame(
+  samples: Sample[],
+): { beacon: string; endIndex: number } | null {
+  const runs = symbolRunsDetailed(samples);
 
-  // Find the most recent complete frame.
   for (let i = runs.length - FRAME_SYMBOLS; i >= 0; i--) {
-    if (runs[i] !== SYNC_SYMBOL) continue;
+    if (runs[i]?.symbol !== SYNC_SYMBOL) continue;
     const body = runs.slice(i + 1, i + FRAME_SYMBOLS);
     if (body.length !== FRAME_SYMBOLS - 1) continue;
-    if (body.some((s) => s === undefined || s > 9)) continue;
-    const digits = body.slice(0, BEACON_DIGITS);
-    const checksum = body[BEACON_DIGITS];
-    if (checksum === undefined) continue;
+    if (body.some((r) => r.symbol > 9)) continue;
+    const digits = body.slice(0, BEACON_DIGITS).map((r) => r.symbol);
+    const last = body[BEACON_DIGITS];
+    if (last === undefined) continue;
     const beacon = digits.join("");
-    if (checksumOf(beacon) === checksum) return beacon;
+    if (checksumOf(beacon) === last.symbol) {
+      return { beacon, endIndex: last.end };
+    }
   }
   return null;
 }
+
+export function decodeSamples(samples: Sample[]): string | null {
+  return decodeFrame(samples)?.beacon ?? null;
+}
+
 

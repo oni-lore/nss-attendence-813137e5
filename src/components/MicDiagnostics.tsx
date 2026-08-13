@@ -40,6 +40,13 @@ export function MicDiagnostics({
             ["Margin", reading ? fmt(reading.confidenceDb) : "—"],
             ["Confidence", reading ? `${Math.round(reading.confidence * 100)}%` : "—"],
             ["Symbol", symbolLabel(reading?.symbol ?? null)],
+            [
+              "Confirmations",
+              reading
+                ? `${reading.confirmations}/${reading.requiredConfirmations}${reading.candidate ? ` · ${reading.candidate}` : ""}`
+                : "—",
+            ],
+
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
