@@ -106,6 +106,7 @@ function FacultySessionsPage() {
   const fetchCode = useServerFn(getSessionCode);
   const [busy, setBusy] = useState(false);
   const emitterRef = useRef<UltrasonicEmitter | null>(null);
+  const [boost, setBoost] = useState(false);
   const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [broadcasting, setBroadcasting] = useState(false);
@@ -215,6 +216,7 @@ function FacultySessionsPage() {
     if (!beacon) return;
     try {
       const emitter = new UltrasonicEmitter(() => beaconRef.current);
+      emitter.setBoost(boost);
       await emitter.start();
       emitterRef.current = emitter;
       setBroadcasting(true);
@@ -332,6 +334,27 @@ function FacultySessionsPage() {
               </>
             )}
           </Button>
+
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border/50 px-4 py-3">
+            <div>
+              <p className="text-sm font-medium">Boost for a noisy room</p>
+              <p className="text-xs text-muted-foreground">
+                Louder tone for crowds or open ground. Keep media volume high.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant={boost ? "default" : "outline"}
+              onClick={() => {
+                const next = !boost;
+                setBoost(next);
+                emitterRef.current?.setBoost(next);
+              }}
+            >
+              {boost ? "On" : "Off"}
+            </Button>
+          </div>
+
 
           <Button variant="destructive" className="w-full" onClick={endSession}>
             End session
