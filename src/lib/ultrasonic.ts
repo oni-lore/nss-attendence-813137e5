@@ -332,61 +332,35 @@ async function openMicrophone(): Promise<MediaStream> {
   }
 }
 
-export class UltrasonicListener {
-  private ctx: AudioContext | null = null;
-  private stream: MediaStream | null = null;
-  private processor: ScriptProcessorNode | null = null;
-  private source: MediaStreamAudioSourceNode | null = null;
-  private sink: GainNode | null = null;
+/**
+ * Pure decoder: feed it blocks of microphone samples, it returns telemetry and
+ * fires a beacon once enough frames agree. Kept free of Web Audio so it can be
+ * exercised directly by tests with synthesised, noisy audio.
+ */
+export class BeaconDecoder {
   private samples: Sample[] = [];
-  private floors: RollingFloor[] = [];
+  private floors: RollingFloor[];
   /** Banked votes per candidate beacon — never reset by a noisy frame. */
   private votes = new Map<string, { count: number; last: number }>();
   private heldProgress = 0;
-  private hopMs = (BLOCK_SIZE / 48000) * 1000;
+  readonly hopMs: number;
 
-  constructor(private readonly handlers: ListenerHandlers) {}
-
-  get running() {
-    return this.ctx !== null;
+  constructor(
+    private readonly sampleRate: number,
+    private readonly blockSize: number = BLOCK_SIZE,
+  ) {
+    this.hopMs = (this.blockSize / this.sampleRate) * 1000;
+    this.floors = ALL_FREQUENCIES.map(
+      () => new RollingFloor(Math.max(8, Math.round(2000 / this.hopMs))),
+    );
   }
 
-  async start(): Promise<void> {
-    if (this.ctx) return;
-    const stream = await openMicrophone();
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!Ctor) throw new Error("This browser cannot process audio.");
-
-    const ctx = new Ctor();
-    if (ctx.state === "suspended") await ctx.resume();
-    const source = ctx.createMediaStreamSource(stream);
-    const processor = ctx.createScriptProcessor(BLOCK_SIZE, 1, 1);
-    // Silent sink: some browsers won't run the processor unless it is connected.
-    const sink = ctx.createGain();
-    sink.gain.value = 0;
-    processor.onaudioprocess = (event) => {
-      this.process(event.inputBuffer.getChannelData(0), ctx.sampleRate);
-    };
-    source.connect(processor);
-    processor.connect(sink);
-    sink.connect(ctx.destination);
-
-    this.ctx = ctx;
-    this.stream = stream;
-    this.source = source;
-    this.processor = processor;
-    this.sink = sink;
-    this.hopMs = (BLOCK_SIZE / ctx.sampleRate) * 1000;
-    this.floors = ALL_FREQUENCIES.map(() => new RollingFloor(Math.round(2000 / this.hopMs)));
-    this.samples = [];
-  }
-
-  private process(block: Float32Array, sampleRate: number) {
+  push(
+    block: Float32Array,
+    now: number = Date.now(),
+  ): { reading: SignalReading; beacon: string | null; detected: boolean } {
     const levels = ALL_FREQUENCIES.map((tone) =>
-      goertzelDb(block, sampleRate, tone.frequency),
+      goertzelDb(block, this.sampleRate, tone.frequency),
     );
     const floorValues = this.floors.map((f) => f.value);
     const margins = levels.map((db, i) => db - (floorValues[i] ?? -120));
@@ -415,26 +389,23 @@ export class UltrasonicListener {
     const detected =
       bestMargin > DETECT_MARGIN_DB && bestMargin - runnerUp > SEPARATION_DB;
 
-    // Only quiet blocks update the noise floor, so a steady beacon cannot
+    // Only non-signal tones update the noise floor, so a steady beacon cannot
     // slowly raise the bar against itself.
     levels.forEach((db, i) => {
-      const isActiveTone =
-        detected && ALL_FREQUENCIES[i]?.symbol === bestSymbol;
+      const isActiveTone = detected && ALL_FREQUENCIES[i]?.symbol === bestSymbol;
       if (!isActiveTone) this.floors[i]?.push(db);
     });
 
-    this.handlers.onLevel?.(detected);
     this.samples.push(detected ? bestSymbol : null);
     if (this.samples.length > MAX_SAMPLES) this.samples.shift();
 
-    const now = Date.now();
     // Drop only stale candidates; a noisy frame never wipes banked progress.
     this.votes.forEach((v, key) => {
       if (now - v.last > VOTE_TTL_MS) this.votes.delete(key);
     });
 
     const decoded = decodeFrame(this.samples, this.hopMs);
-    let fired = false;
+    let fired: string | null = null;
     if (decoded) {
       const entry = this.votes.get(decoded.beacon) ?? { count: 0, last: now };
       entry.count += 1;
@@ -446,7 +417,7 @@ export class UltrasonicListener {
       if (entry.count >= REQUIRED_CONFIRMATIONS) {
         this.votes.clear();
         this.heldProgress = 1;
-        fired = true;
+        fired = decoded.beacon;
       }
     }
 
@@ -463,10 +434,10 @@ export class UltrasonicListener {
     this.heldProgress = Math.max(live, this.heldProgress * PROGRESS_DECAY);
 
     const peakDb = levels.reduce((a, b) => Math.max(a, b), -Infinity);
-    const floorDb =
-      floorValues.slice().sort((a, b) => a - b)[Math.floor(floorValues.length / 2)] ?? -120;
+    const sortedFloors = [...floorValues].sort((a, b) => a - b);
+    const floorDb = sortedFloors[Math.floor(sortedFloors.length / 2)] ?? -120;
 
-    this.handlers.onSignal?.({
+    const reading: SignalReading = {
       strength: Math.max(0, Math.min(1, bestMargin / 18)),
       confidence: Math.max(0, Math.min(1, (bestMargin - runnerUp) / 12)),
       symbol: detected ? bestSymbol : null,
@@ -474,8 +445,8 @@ export class UltrasonicListener {
       confirmations,
       requiredConfirmations: REQUIRED_CONFIRMATIONS,
       candidate,
-      sampleRate,
-      blockSize: BLOCK_SIZE,
+      sampleRate: this.sampleRate,
+      blockSize: this.blockSize,
       hopMs: this.hopMs,
       noiseFloorDb: floorDb,
       peakDb,
@@ -489,9 +460,67 @@ export class UltrasonicListener {
         marginDb: margins[i] ?? 0,
       })),
       recentSymbols: symbolRuns(this.samples, this.hopMs).slice(-FRAME_SYMBOLS * 2),
-    });
+    };
 
-    if (fired && decoded) this.handlers.onBeacon(decoded.beacon);
+    return { reading, beacon: fired, detected };
+  }
+
+  reset() {
+    this.samples = [];
+    this.votes.clear();
+    this.heldProgress = 0;
+  }
+}
+
+export class UltrasonicListener {
+  private ctx: AudioContext | null = null;
+  private stream: MediaStream | null = null;
+  private processor: ScriptProcessorNode | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private sink: GainNode | null = null;
+  private decoder: BeaconDecoder | null = null;
+
+  constructor(private readonly handlers: ListenerHandlers) {}
+
+  get running() {
+    return this.ctx !== null;
+  }
+
+  async start(): Promise<void> {
+    if (this.ctx) return;
+    const stream = await openMicrophone();
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!Ctor) throw new Error("This browser cannot process audio.");
+
+    const ctx = new Ctor();
+    if (ctx.state === "suspended") await ctx.resume();
+    const source = ctx.createMediaStreamSource(stream);
+    const processor = ctx.createScriptProcessor(BLOCK_SIZE, 1, 1);
+    // Silent sink: some browsers won't run the processor unless it is connected.
+    const sink = ctx.createGain();
+    sink.gain.value = 0;
+    const decoder = new BeaconDecoder(ctx.sampleRate, BLOCK_SIZE);
+    processor.onaudioprocess = (event) => {
+      const { reading, beacon, detected } = decoder.push(
+        event.inputBuffer.getChannelData(0),
+      );
+      this.handlers.onLevel?.(detected);
+      this.handlers.onSignal?.(reading);
+      if (beacon) this.handlers.onBeacon(beacon);
+    };
+    source.connect(processor);
+    processor.connect(sink);
+    sink.connect(ctx.destination);
+
+    this.ctx = ctx;
+    this.stream = stream;
+    this.source = source;
+    this.processor = processor;
+    this.sink = sink;
+    this.decoder = decoder;
   }
 
   stop() {
@@ -506,11 +535,11 @@ export class UltrasonicListener {
     this.processor = null;
     this.source = null;
     this.sink = null;
-    this.samples = [];
-    this.votes.clear();
-    this.heldProgress = 0;
+    this.decoder?.reset();
+    this.decoder = null;
   }
 }
+
 
 interface Run {
   symbol: number;
