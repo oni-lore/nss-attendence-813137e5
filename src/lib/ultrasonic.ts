@@ -1,68 +1,118 @@
 /**
  * Ultrasonic data-over-sound link.
  *
- * The moderator's phone emits a short repeating frame of near-ultrasonic tones
- * that spells out the session's 2-digit beacon number. Student phones listen
- * with the microphone and decode it. The band is above most people's hearing,
- * does not pass through walls, and dies off after a few metres - so hearing the
- * beacon is itself proof of being in the room.
+ * The faculty phone emits a short repeating frame of near-ultrasonic tones that
+ * spells out the session's 2-digit beacon number. Student phones listen with
+ * the microphone and decode it. Hearing the beacon is itself proof of being in
+ * the room: the band does not pass through walls and dies off after a few metres.
  *
- * Frame: [SYNC] d1 d2 [checksum]  (4 tones, ~1 second)
- * A phone-safe near-ultrasonic band is used because many mobile speakers and
- * microphones sharply filter frequencies above 18 kHz.
+ * Design choices that make this work on cheap phones in a noisy room:
+ *  - Only 5 tones (4 data + sync), spaced 400 Hz apart, so a tone never has to
+ *    beat a close neighbour.
+ *  - Every symbol is emitted in TWO bands at once (low ~15.8-17.4 kHz and high
+ *    ~18.2-19.8 kHz). Phones that filter one band still decode the other.
+ *  - Detection is per-tone adaptive: each frequency is compared against its own
+ *    rolling noise floor, which cancels device frequency response and steady hum.
+ *  - Goertzel filters on the raw microphone samples instead of generic FFT bins.
+ *
+ * Frame: [SYNC] s1 s2 s3 s4 [checksum]  (6 slots, ~1.8 s) where s1..s4 are the
+ * beacon number 0-99 written in base 4.
  */
 
-export const SYMBOL_COUNT = 11; // digits 0-9 plus the sync marker
-export const SYNC_SYMBOL = 10;
-export const BASE_FREQ = 16000;
-export const FREQ_STEP = 160;
-export const TONE_MS = 180;
-export const GAP_MS = 70;
+export const DATA_SYMBOLS = 4; // symbols 0..3
+export const SYMBOL_COUNT = 5; // plus the sync marker
+export const SYNC_SYMBOL = 4;
+
+export const LOW_BASE_FREQ = 15800;
+export const HIGH_BASE_FREQ = 18200;
+export const FREQ_STEP = 400;
+
+export const TONE_MS = 220;
+export const GAP_MS = 80;
 export const SLOT_MS = TONE_MS + GAP_MS;
-export const FRAME_SYMBOLS = 4;
+/** SYNC + 4 base-4 symbols + checksum. */
+export const FRAME_SYMBOLS = 6;
 /** Silence between frames: rests the speaker and helps the decoder resync. */
 export const FRAME_REST_MS = 400;
-/** Peak oscillator gain. Kept moderate so the driver is never hammered. */
-export const EMIT_GAIN = 0.32;
+/** Peak combined oscillator gain. Kept moderate so the driver is never hammered. */
+export const EMIT_GAIN = 0.34;
+/** Multiplier applied when the faculty turns on "boost" for a rough room. */
+export const BOOST_MULTIPLIER = 2.1;
 /** Beacon length in digits. */
 export const BEACON_DIGITS = 2;
+/** Base-4 symbols carrying the beacon. */
+export const BEACON_SYMBOLS = 4;
 
-export function symbolFrequency(symbol: number): number {
-  return BASE_FREQ + symbol * FREQ_STEP;
+export function symbolFrequencies(symbol: number): [number, number] {
+  return [
+    LOW_BASE_FREQ + symbol * FREQ_STEP,
+    HIGH_BASE_FREQ + symbol * FREQ_STEP,
+  ];
 }
 
-export const ALL_FREQUENCIES = Array.from({ length: SYMBOL_COUNT }, (_, i) =>
-  symbolFrequency(i),
-);
+export const ALL_FREQUENCIES: { symbol: number; frequency: number; band: "low" | "high" }[] =
+  Array.from({ length: SYMBOL_COUNT }, (_, symbol) => {
+    const [low, high] = symbolFrequencies(symbol);
+    return [
+      { symbol, frequency: low, band: "low" as const },
+      { symbol, frequency: high, band: "high" as const },
+    ];
+  }).flat();
 
-export function checksumOf(code: string): number {
-  let sum = 0;
-  for (const ch of code) sum += Number(ch);
-  return sum % 10;
+/** Beacon "07" -> [0, 0, 1, 3] (base 4, most significant first). */
+export function symbolsForBeacon(beacon: string): number[] {
+  let value = Number(beacon);
+  if (!Number.isFinite(value)) value = 0;
+  value = ((Math.round(value) % 100) + 100) % 100;
+  const out: number[] = [];
+  for (let i = BEACON_SYMBOLS - 1; i >= 0; i--) {
+    out[i] = value % DATA_SYMBOLS;
+    value = Math.floor(value / DATA_SYMBOLS);
+  }
+  return out;
+}
+
+export function beaconForSymbols(symbols: number[]): string {
+  const value = symbols.reduce((acc, s) => acc * DATA_SYMBOLS + s, 0) % 100;
+  return String(value).padStart(BEACON_DIGITS, "0");
+}
+
+export function checksumOf(symbols: number[]): number {
+  return symbols.reduce((a, b) => a + b, 0) % DATA_SYMBOLS;
 }
 
 export function frameFor(beacon: string): number[] {
-  const digits = beacon.split("").map(Number);
-  return [SYNC_SYMBOL, ...digits, checksumOf(beacon)];
+  const symbols = symbolsForBeacon(beacon);
+  return [SYNC_SYMBOL, ...symbols, checksumOf(symbols)];
 }
 
-
 /* ------------------------------------------------------------------ */
-/* Emitter (moderator device)                                          */
+/* Emitter (faculty device)                                            */
 /* ------------------------------------------------------------------ */
 
 export class UltrasonicEmitter {
   private ctx: AudioContext | null = null;
-  private osc: OscillatorNode | null = null;
+  private oscLow: OscillatorNode | null = null;
+  private oscHigh: OscillatorNode | null = null;
   private gain: GainNode | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private nextSlotTime = 0;
   private queue: number[] = [];
+  private boost = false;
 
   constructor(private readonly getBeacon: () => string | null) {}
 
   get running() {
     return this.ctx !== null;
+  }
+
+  setBoost(on: boolean) {
+    this.boost = on;
+  }
+
+  private get peakGain() {
+    // Two oscillators sum into one gain node, so halve to keep the peak safe.
+    return (EMIT_GAIN * (this.boost ? BOOST_MULTIPLIER : 1)) / 2;
   }
 
   async start(): Promise<void> {
@@ -76,17 +126,25 @@ export class UltrasonicEmitter {
     const ctx = new Ctor();
     if (ctx.state === "suspended") await ctx.resume();
 
-    const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(BASE_FREQ, ctx.currentTime);
     gain.gain.setValueAtTime(0, ctx.currentTime);
-    osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start();
+
+    const [low, high] = symbolFrequencies(SYNC_SYMBOL);
+    const oscLow = ctx.createOscillator();
+    const oscHigh = ctx.createOscillator();
+    oscLow.type = "sine";
+    oscHigh.type = "sine";
+    oscLow.frequency.setValueAtTime(low, ctx.currentTime);
+    oscHigh.frequency.setValueAtTime(high, ctx.currentTime);
+    oscLow.connect(gain);
+    oscHigh.connect(gain);
+    oscLow.start();
+    oscHigh.start();
 
     this.ctx = ctx;
-    this.osc = osc;
+    this.oscLow = oscLow;
+    this.oscHigh = oscHigh;
     this.gain = gain;
     this.nextSlotTime = ctx.currentTime + 0.1;
     this.queue = [];
@@ -96,9 +154,10 @@ export class UltrasonicEmitter {
 
   private schedule() {
     const ctx = this.ctx;
-    const osc = this.osc;
+    const oscLow = this.oscLow;
+    const oscHigh = this.oscHigh;
     const gain = this.gain;
-    if (!ctx || !osc || !gain) return;
+    if (!ctx || !oscLow || !oscHigh || !gain) return;
 
     const horizon = ctx.currentTime + 1.0;
     while (this.nextSlotTime < horizon) {
@@ -114,11 +173,14 @@ export class UltrasonicEmitter {
       if (symbol === undefined) continue;
       const t = Math.max(this.nextSlotTime, ctx.currentTime + 0.02);
       const tone = TONE_MS / 1000;
-      // Gentle exponential-ish ramps: no hard edges into the speaker driver.
-      osc.frequency.setValueAtTime(symbolFrequency(symbol), t);
+      const [low, high] = symbolFrequencies(symbol);
+      oscLow.frequency.setValueAtTime(low, t);
+      oscHigh.frequency.setValueAtTime(high, t);
+      // Gentle ramps: no hard edges into the speaker driver.
+      const peak = this.peakGain;
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(EMIT_GAIN, t + 0.02);
-      gain.gain.setValueAtTime(EMIT_GAIN, t + tone - 0.02);
+      gain.gain.linearRampToValueAtTime(peak, t + 0.02);
+      gain.gain.setValueAtTime(peak, t + tone - 0.02);
       gain.gain.linearRampToValueAtTime(0, t + tone);
       // Rest the speaker after each complete frame.
       const rest = this.queue.length === 0 ? FRAME_REST_MS / 1000 : 0;
@@ -126,22 +188,72 @@ export class UltrasonicEmitter {
     }
   }
 
-
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    try {
-      this.osc?.stop();
-    } catch {
-      /* already stopped */
+    for (const osc of [this.oscLow, this.oscHigh]) {
+      try {
+        osc?.stop();
+      } catch {
+        /* already stopped */
+      }
+      osc?.disconnect();
     }
-    this.osc?.disconnect();
     this.gain?.disconnect();
     void this.ctx?.close();
     this.ctx = null;
-    this.osc = null;
+    this.oscLow = null;
+    this.oscHigh = null;
     this.gain = null;
     this.queue = [];
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Signal processing                                                   */
+/* ------------------------------------------------------------------ */
+
+/** Goertzel power of one frequency in a block, returned in dB. */
+export function goertzelDb(
+  buffer: Float32Array,
+  sampleRate: number,
+  frequency: number,
+): number {
+  const n = buffer.length;
+  const coeff = 2 * Math.cos((2 * Math.PI * frequency) / sampleRate);
+  let s1 = 0;
+  let s2 = 0;
+  for (let i = 0; i < n; i++) {
+    // Hann window suppresses spectral leakage from loud low-frequency noise.
+    const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1));
+    const s0 = (buffer[i] ?? 0) * w + coeff * s1 - s2;
+    s2 = s1;
+    s1 = s0;
+  }
+  const power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+  return 10 * Math.log10(Math.max(power, 1e-20) / n);
+}
+
+/** Rolling per-frequency noise floor (median of recent observations). */
+class RollingFloor {
+  private ring: number[] = [];
+  private index = 0;
+
+  constructor(private readonly size: number) {}
+
+  push(value: number) {
+    if (this.ring.length < this.size) this.ring.push(value);
+    else {
+      this.ring[this.index] = value;
+      this.index = (this.index + 1) % this.size;
+    }
+  }
+
+  get value(): number {
+    if (this.ring.length === 0) return -120;
+    const sorted = [...this.ring].sort((a, b) => a - b);
+    // 40th percentile: biased low so a persistent tone can't lift its own floor.
+    return sorted[Math.floor(sorted.length * 0.4)] ?? -120;
   }
 }
 
@@ -149,15 +261,18 @@ export class UltrasonicEmitter {
 /* Listener (student device)                                           */
 /* ------------------------------------------------------------------ */
 
-const SAMPLE_INTERVAL_MS = 20;
-const DETECT_MARGIN_DB = 5;
-const MAX_SAMPLES = 500;
+const BLOCK_SIZE = 1024;
+/** A tone must beat its own rolling floor by this much. */
+const DETECT_MARGIN_DB = 6;
+/** ...and beat the next best symbol by this much. */
+const SEPARATION_DB = 2.5;
+const MAX_SAMPLES = 600;
 /** How many matching frames confirm a beacon (they need not be consecutive). */
 export const REQUIRED_CONFIRMATIONS = 2;
 /** A candidate beacon stays valid this long while waiting for confirmation. */
-const VOTE_TTL_MS = 20000;
-/** Per-tick decay of the displayed frame progress, so it eases down instead of snapping to 0. */
-const PROGRESS_DECAY = 0.992;
+const VOTE_TTL_MS = 25000;
+/** Per-tick decay of the displayed frame progress, so it eases down gently. */
+const PROGRESS_DECAY = 0.995;
 
 type Sample = number | null;
 
@@ -169,12 +284,13 @@ export interface ListenerHandlers {
   onError?: (message: string) => void;
 }
 
-
 export interface ToneBinReading {
   symbol: number;
+  band: "low" | "high";
   frequency: number;
-  bin: number;
   db: number;
+  floorDb: number;
+  marginDb: number;
 }
 
 export interface SignalReading {
@@ -188,8 +304,8 @@ export interface SignalReading {
   candidate: string | null;
   /** Live diagnostics for the debug panel. */
   sampleRate: number;
-  fftSize: number;
-  binHz: number;
+  blockSize: number;
+  hopMs: number;
   noiseFloorDb: number;
   peakDb: number;
   confidenceDb: number;
@@ -197,19 +313,37 @@ export interface SignalReading {
   recentSymbols: number[];
 }
 
+async function openMicrophone(): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("This browser cannot use the microphone.");
+  }
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1,
+      },
+    });
+  } catch {
+    // Some Android browsers reject the whole request over these constraints.
+    return await navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+}
+
 export class UltrasonicListener {
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
-  private analyser: AnalyserNode | null = null;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private processor: ScriptProcessorNode | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private sink: GainNode | null = null;
   private samples: Sample[] = [];
-  private freqData: Float32Array<ArrayBuffer> | null = null;
+  private floors: RollingFloor[] = [];
   /** Banked votes per candidate beacon — never reset by a noisy frame. */
   private votes = new Map<string, { count: number; last: number }>();
   private heldProgress = 0;
-
-
-
+  private hopMs = (BLOCK_SIZE / 48000) * 1000;
 
   constructor(private readonly handlers: ListenerHandlers) {}
 
@@ -219,16 +353,7 @@ export class UltrasonicListener {
 
   async start(): Promise<void> {
     if (this.ctx) return;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("This browser cannot use the microphone.");
-    }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-      },
-    });
+    const stream = await openMicrophone();
     const Ctor =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
@@ -238,58 +363,66 @@ export class UltrasonicListener {
     const ctx = new Ctor();
     if (ctx.state === "suspended") await ctx.resume();
     const source = ctx.createMediaStreamSource(stream);
-    const analyser = ctx.createAnalyser();
-    // Keep the analysis window shorter than the silent separator. At 44.1/48
-    // kHz this is about 43-46 ms, while still clearly separating 150 Hz tones.
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0;
-    source.connect(analyser);
+    const processor = ctx.createScriptProcessor(BLOCK_SIZE, 1, 1);
+    // Silent sink: some browsers won't run the processor unless it is connected.
+    const sink = ctx.createGain();
+    sink.gain.value = 0;
+    processor.onaudioprocess = (event) => {
+      this.process(event.inputBuffer.getChannelData(0), ctx.sampleRate);
+    };
+    source.connect(processor);
+    processor.connect(sink);
+    sink.connect(ctx.destination);
 
     this.ctx = ctx;
     this.stream = stream;
-    this.analyser = analyser;
-    this.freqData = new Float32Array(analyser.frequencyBinCount);
+    this.source = source;
+    this.processor = processor;
+    this.sink = sink;
+    this.hopMs = (BLOCK_SIZE / ctx.sampleRate) * 1000;
+    this.floors = ALL_FREQUENCIES.map(() => new RollingFloor(Math.round(2000 / this.hopMs)));
     this.samples = [];
-    this.timer = setInterval(() => this.sample(), SAMPLE_INTERVAL_MS);
   }
 
-  private sample() {
-    const ctx = this.ctx;
-    const analyser = this.analyser;
-    const data = this.freqData;
-    if (!ctx || !analyser || !data) return;
+  private process(block: Float32Array, sampleRate: number) {
+    const levels = ALL_FREQUENCIES.map((tone) =>
+      goertzelDb(block, sampleRate, tone.frequency),
+    );
+    const floorValues = this.floors.map((f) => f.value);
+    const margins = levels.map((db, i) => db - (floorValues[i] ?? -120));
 
-    analyser.getFloatFrequencyData(data);
-    const binHz = ctx.sampleRate / analyser.fftSize;
-
-    const magnitudes = ALL_FREQUENCIES.map((freq) => {
-      const centre = Math.round(freq / binHz);
-      let peak = -Infinity;
-      for (let b = centre - 2; b <= centre + 2; b++) {
-        const v = data[b];
-        if (v !== undefined && v > peak) peak = v;
-      }
-      return peak;
+    // Band diversity: a symbol only needs ONE of its two bands to come through.
+    const symbolMargins = Array.from({ length: SYMBOL_COUNT }, (_, symbol) => {
+      let best = -Infinity;
+      ALL_FREQUENCIES.forEach((tone, i) => {
+        if (tone.symbol === symbol) best = Math.max(best, margins[i] ?? -Infinity);
+      });
+      return best;
     });
 
-    // Compare both the surrounding symbols and the runner-up. Requiring the
-    // winning frequency to stand alone rejects broadband hiss and voice.
-    const sorted = [...magnitudes].sort((a, b) => a - b);
-    const floor = sorted[Math.floor(sorted.length / 2)] ?? -120;
-
-    let best = -Infinity;
-    let bestSymbol: Sample = null;
-    magnitudes.forEach((m, i) => {
-      if (m > best) {
-        best = m;
-        bestSymbol = i;
+    let bestSymbol = 0;
+    let bestMargin = -Infinity;
+    symbolMargins.forEach((m, s) => {
+      if (m > bestMargin) {
+        bestMargin = m;
+        bestSymbol = s;
       }
     });
+    const runnerUp = symbolMargins
+      .filter((_, s) => s !== bestSymbol)
+      .reduce((a, b) => Math.max(a, b), -Infinity);
 
-    const descending = [...magnitudes].sort((a, b) => b - a);
-    const runnerUp = descending[1] ?? -120;
-    const confidenceDb = Math.min(best - floor, best - runnerUp);
-    const detected = confidenceDb > DETECT_MARGIN_DB && best > -105;
+    const detected =
+      bestMargin > DETECT_MARGIN_DB && bestMargin - runnerUp > SEPARATION_DB;
+
+    // Only quiet blocks update the noise floor, so a steady beacon cannot
+    // slowly raise the bar against itself.
+    levels.forEach((db, i) => {
+      const isActiveTone =
+        detected && ALL_FREQUENCIES[i]?.symbol === bestSymbol;
+      if (!isActiveTone) this.floors[i]?.push(db);
+    });
+
     this.handlers.onLevel?.(detected);
     this.samples.push(detected ? bestSymbol : null);
     if (this.samples.length > MAX_SAMPLES) this.samples.shift();
@@ -300,7 +433,7 @@ export class UltrasonicListener {
       if (now - v.last > VOTE_TTL_MS) this.votes.delete(key);
     });
 
-    const decoded = decodeFrame(this.samples);
+    const decoded = decodeFrame(this.samples, this.hopMs);
     let fired = false;
     if (decoded) {
       const entry = this.votes.get(decoded.beacon) ?? { count: 0, last: now };
@@ -326,53 +459,58 @@ export class UltrasonicListener {
       }
     });
 
-    // Progress is held at its best recent value and eased down, never reset.
-    const live = decoded ? 1 : frameProgressFor(this.samples);
+    const live = decoded ? 1 : frameProgressFor(this.samples, this.hopMs);
     this.heldProgress = Math.max(live, this.heldProgress * PROGRESS_DECAY);
 
+    const peakDb = levels.reduce((a, b) => Math.max(a, b), -Infinity);
+    const floorDb =
+      floorValues.slice().sort((a, b) => a - b)[Math.floor(floorValues.length / 2)] ?? -120;
+
     this.handlers.onSignal?.({
-      strength: Math.max(0, Math.min(1, (best + 105) / 48)),
-      confidence: Math.max(0, Math.min(1, confidenceDb / 16)),
+      strength: Math.max(0, Math.min(1, bestMargin / 18)),
+      confidence: Math.max(0, Math.min(1, (bestMargin - runnerUp) / 12)),
       symbol: detected ? bestSymbol : null,
       frameProgress: this.heldProgress,
       confirmations,
       requiredConfirmations: REQUIRED_CONFIRMATIONS,
       candidate,
-      sampleRate: ctx.sampleRate,
-      fftSize: analyser.fftSize,
-      binHz,
-      noiseFloorDb: floor,
-      peakDb: best,
-      confidenceDb,
-      bins: ALL_FREQUENCIES.map((frequency, symbol) => ({
-        symbol,
-        frequency,
-        bin: Math.round(frequency / binHz),
-        db: magnitudes[symbol] ?? -Infinity,
+      sampleRate,
+      blockSize: BLOCK_SIZE,
+      hopMs: this.hopMs,
+      noiseFloorDb: floorDb,
+      peakDb,
+      confidenceDb: bestMargin,
+      bins: ALL_FREQUENCIES.map((tone, i) => ({
+        symbol: tone.symbol,
+        band: tone.band,
+        frequency: tone.frequency,
+        db: levels[i] ?? -Infinity,
+        floorDb: floorValues[i] ?? -120,
+        marginDb: margins[i] ?? 0,
       })),
-      recentSymbols: symbolRuns(this.samples).slice(-FRAME_SYMBOLS * 2),
+      recentSymbols: symbolRuns(this.samples, this.hopMs).slice(-FRAME_SYMBOLS * 2),
     });
 
     if (fired && decoded) this.handlers.onBeacon(decoded.beacon);
   }
 
-
   stop() {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    if (this.processor) this.processor.onaudioprocess = null;
+    this.processor?.disconnect();
+    this.source?.disconnect();
+    this.sink?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
-    this.analyser?.disconnect();
     void this.ctx?.close();
     this.ctx = null;
     this.stream = null;
-    this.analyser = null;
-    this.freqData = null;
+    this.processor = null;
+    this.source = null;
+    this.sink = null;
     this.samples = [];
     this.votes.clear();
     this.heldProgress = 0;
   }
 }
-
 
 interface Run {
   symbol: number;
@@ -380,9 +518,10 @@ interface Run {
   end: number;
 }
 
-/** Group readings into tones while tolerating one-tick mobile mic dropouts. */
-function symbolRunsDetailed(samples: Sample[]): Run[] {
-  const minRun = Math.max(2, Math.floor(TONE_MS / SAMPLE_INTERVAL_MS / 2));
+/** Group readings into tones while tolerating short mobile mic dropouts. */
+function symbolRunsDetailed(samples: Sample[], hopMs: number): Run[] {
+  const minRun = Math.max(2, Math.floor(TONE_MS / hopMs / 2));
+  const maxDropout = Math.max(2, Math.round(60 / hopMs));
   const runs: Run[] = [];
   let current: number[] = [];
   let currentEnd = -1;
@@ -411,7 +550,7 @@ function symbolRunsDetailed(samples: Sample[]): Run[] {
   samples.forEach((s, index) => {
     if (s === null) {
       silentTicks += 1;
-      if (silentTicks >= 2) flush();
+      if (silentTicks >= maxDropout) flush();
     } else {
       silentTicks = 0;
       current.push(s);
@@ -422,12 +561,12 @@ function symbolRunsDetailed(samples: Sample[]): Run[] {
   return runs;
 }
 
-function symbolRuns(samples: Sample[]): number[] {
-  return symbolRunsDetailed(samples).map((r) => r.symbol);
+function symbolRuns(samples: Sample[], hopMs: number): number[] {
+  return symbolRunsDetailed(samples, hopMs).map((r) => r.symbol);
 }
 
-function frameProgressFor(samples: Sample[]): number {
-  const runs = symbolRuns(samples);
+function frameProgressFor(samples: Sample[], hopMs: number): number {
+  const runs = symbolRuns(samples, hopMs);
   const syncIndex = runs.lastIndexOf(SYNC_SYMBOL);
   if (syncIndex < 0) return 0;
   return Math.min(1, (runs.length - syncIndex) / FRAME_SYMBOLS);
@@ -436,27 +575,25 @@ function frameProgressFor(samples: Sample[]): number {
 /** Decode the most recent complete frame, reporting where it ended. */
 export function decodeFrame(
   samples: Sample[],
+  hopMs = (BLOCK_SIZE / 48000) * 1000,
 ): { beacon: string; endIndex: number } | null {
-  const runs = symbolRunsDetailed(samples);
+  const runs = symbolRunsDetailed(samples, hopMs);
 
   for (let i = runs.length - FRAME_SYMBOLS; i >= 0; i--) {
     if (runs[i]?.symbol !== SYNC_SYMBOL) continue;
     const body = runs.slice(i + 1, i + FRAME_SYMBOLS);
     if (body.length !== FRAME_SYMBOLS - 1) continue;
-    if (body.some((r) => r.symbol > 9)) continue;
-    const digits = body.slice(0, BEACON_DIGITS).map((r) => r.symbol);
-    const last = body[BEACON_DIGITS];
+    if (body.some((r) => r.symbol >= DATA_SYMBOLS)) continue;
+    const symbols = body.slice(0, BEACON_SYMBOLS).map((r) => r.symbol);
+    const last = body[BEACON_SYMBOLS];
     if (last === undefined) continue;
-    const beacon = digits.join("");
-    if (checksumOf(beacon) === last.symbol) {
-      return { beacon, endIndex: last.end };
+    if (checksumOf(symbols) === last.symbol) {
+      return { beacon: beaconForSymbols(symbols), endIndex: last.end };
     }
   }
   return null;
 }
 
-export function decodeSamples(samples: Sample[]): string | null {
-  return decodeFrame(samples)?.beacon ?? null;
+export function decodeSamples(samples: Sample[], hopMs?: number): string | null {
+  return decodeFrame(samples, hopMs)?.beacon ?? null;
 }
-
-
