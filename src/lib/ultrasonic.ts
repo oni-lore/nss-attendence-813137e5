@@ -548,7 +548,10 @@ interface Run {
 /** Group readings into tones while tolerating short mobile mic dropouts. */
 function symbolRunsDetailed(samples: Sample[], hopMs: number): Run[] {
   const minRun = Math.max(2, Math.floor(TONE_MS / hopMs / 2));
-  const maxDropout = Math.max(2, Math.round(60 / hopMs));
+  // Two silent hops end a tone. The 80 ms inter-tone gap is ~3-4 hops, so
+  // repeated symbols still split into separate runs, while a single dropped
+  // hop inside a tone is tolerated.
+  const maxDropout = 2;
   const runs: Run[] = [];
   let current: number[] = [];
   let currentEnd = -1;
