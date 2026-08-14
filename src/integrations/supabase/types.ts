@@ -47,13 +47,6 @@ export type Database = {
             foreignKeyName: "attendance_session_id_fkey"
             columns: ["session_id"]
             isOneToOne: false
-            referencedRelation: "open_sessions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "attendance_session_id_fkey"
-            columns: ["session_id"]
-            isOneToOne: false
             referencedRelation: "sessions"
             referencedColumns: ["id"]
           },
@@ -152,13 +145,6 @@ export type Database = {
             foreignKeyName: "session_secrets_session_id_fkey"
             columns: ["session_id"]
             isOneToOne: true
-            referencedRelation: "open_sessions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "session_secrets_session_id_fkey"
-            columns: ["session_id"]
-            isOneToOne: true
             referencedRelation: "sessions"
             referencedColumns: ["id"]
           },
@@ -237,18 +223,7 @@ export type Database = {
       }
     }
     Views: {
-      open_sessions: {
-        Row: {
-          event_title: string | null
-          event_type: string | null
-          hours_credit: number | null
-          id: string | null
-          radius_m: number | null
-          require_location: boolean | null
-          started_at: string | null
-        }
-        Relationships: []
-      }
+      [_ in never]: never
     }
     Functions: {
       has_role: {
