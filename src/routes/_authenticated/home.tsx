@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getDeviceHash, useAuthUser } from "@/hooks/useAuth";
 import { UltrasonicListener, type SignalReading } from "@/lib/ultrasonic";
 import { getPosition } from "@/lib/geo";
-import { checkIn } from "@/lib/attendance.functions";
+import { checkIn, getActiveSession } from "@/lib/attendance.functions";
 import { MicDiagnostics } from "@/components/MicDiagnostics";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
