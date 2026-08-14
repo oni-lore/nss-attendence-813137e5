@@ -388,6 +388,9 @@ interface GroupPick {
 export class BeaconDecoder {
   private readonly floors: RollingFloor[];
   private readonly integrators: PowerIntegrator[];
+  /** Sliding analysis window, longer than one audio block. */
+  private readonly window: Float32Array;
+  private windowFilled = 0;
   private decisions: (string | null)[] = [];
   private locked = false;
   readonly hopMs: number;
@@ -399,9 +402,20 @@ export class BeaconDecoder {
   ) {
     this.hopMs = (this.blockSize / this.sampleRate) * 1000;
     this.integrationMs = this.hopMs * INTEGRATION_BLOCKS;
+    this.window = new Float32Array(Math.max(WINDOW_SIZE, this.blockSize));
     this.floors = ALL_TONES.map(() => new RollingFloor(FLOOR_BLOCKS));
     this.integrators = ALL_TONES.map(() => new PowerIntegrator(INTEGRATION_BLOCKS));
   }
+
+  /** Shift a new block into the sliding window. */
+  private slide(block: Float32Array) {
+    const size = this.window.length;
+    const take = Math.min(block.length, size);
+    this.window.copyWithin(0, take);
+    this.window.set(block.subarray(block.length - take), size - take);
+    this.windowFilled = Math.min(size, this.windowFilled + take);
+  }
+
 
   private pick(group: "tens" | "units", margins: number[]): GroupPick {
     const values: number[] = [];
