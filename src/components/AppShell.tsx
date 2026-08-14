@@ -54,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             NSS Attendance
           </Link>
           <div className="ml-auto flex items-center gap-2">
+            <SensorStatus />
             <span className="hidden text-sm opacity-80 sm:inline">
               {profile?.full_name || user?.email}
             </span>
