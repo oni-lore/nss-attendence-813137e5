@@ -1,105 +1,111 @@
 import { sensors } from "@/lib/sensors";
 
 /**
- * Ultrasonic data-over-sound link.
+ * Ultrasonic data-over-sound link — chord protocol.
  *
- * The faculty phone emits a short repeating frame of near-ultrasonic tones that
- * spells out the session's 2-digit beacon number. Student phones listen with
- * the microphone and decode it. Hearing the beacon is itself proof of being in
- * the room: the band does not pass through walls and dies off after a few metres.
+ * The faculty phone holds a chord of near-ultrasonic tones that *is* the
+ * session's 2-digit beacon:
  *
- * Design choices that make this work on cheap phones in a noisy room:
- *  - Only 5 tones (4 data + sync), spaced 400 Hz apart, so a tone never has to
- *    beat a close neighbour.
- *  - Every symbol is emitted in TWO bands at once (low ~15.8-17.4 kHz and high
- *    ~18.2-19.8 kHz). Phones that filter one band still decode the other.
- *  - Detection is per-tone adaptive: each frequency is compared against its own
- *    rolling noise floor, which cancels device frequency response and steady hum.
- *  - Goertzel filters on the raw microphone samples instead of generic FFT bins.
+ *   pilot tone  +  one of ten "tens" tones  +  one of ten "units" tones
  *
- * Frame: [SYNC] s1 s2 s3 s4 [checksum]  (6 slots, ~1.8 s) where s1..s4 are the
- * beacon number 0-99 written in base 4.
+ * There is no frame, no sync marker, no ordering and no checksum, so a
+ * listening phone can start at any instant and does not care what it missed.
+ * Any ~300 ms of audio carries the whole message.
+ *
+ * Every tone is emitted twice — once in a low band and once mirrored into a
+ * higher band — so a phone that rolls off at the top of the spectrum still
+ * decodes from the low copy and vice versa.
+ *
+ * The listener measures each frequency with a Goertzel filter per block and
+ * integrates power over ~250 ms, which buys a large signal-to-noise margin over
+ * speech, wind and clatter (all of which are spread out in time and frequency,
+ * while the beacon tones stay put and add up).
  */
 
-export const DATA_SYMBOLS = 4; // symbols 0..3
-export const SYMBOL_COUNT = 5; // plus the sync marker
-export const SYNC_SYMBOL = 4;
+export const BEACON_DIGITS = 2;
+export const DIGITS = 10;
 
-export const LOW_BASE_FREQ = 15800;
-export const HIGH_BASE_FREQ = 18200;
-export const FREQ_STEP = 400;
+/** Low-band layout. */
+export const PILOT_FREQ = 15300;
+export const TENS_BASE = 15500;
+export const UNITS_BASE = 16600;
+export const DIGIT_STEP = 100;
+/** The whole low band is mirrored this far up for band diversity. */
+export const MIRROR_OFFSET = 2300;
 
-export const TONE_MS = 220;
-export const GAP_MS = 80;
-export const SLOT_MS = TONE_MS + GAP_MS;
-/** SYNC + 4 base-4 symbols + checksum. */
-export const FRAME_SYMBOLS = 6;
-/** Silence between frames: rests the speaker and helps the decoder resync. */
-export const FRAME_REST_MS = 400;
-/** Peak combined oscillator gain. Kept moderate so the driver is never hammered. */
-export const EMIT_GAIN = 0.34;
+/** Emitter duty cycle: plenty of margin over the ~250 ms a listener needs. */
+export const BURST_MS = 700;
+export const REST_MS = 300;
+/** Combined peak gain across all six oscillators. */
+export const EMIT_GAIN = 0.5;
 /** Multiplier applied when the faculty turns on "boost" for a rough room. */
 export const BOOST_MULTIPLIER = 2.1;
-/** Beacon length in digits. */
-export const BEACON_DIGITS = 2;
-/** Base-4 symbols carrying the beacon. */
-export const BEACON_SYMBOLS = 4;
 
-export function symbolFrequencies(symbol: number): [number, number] {
-  return [
-    LOW_BASE_FREQ + symbol * FREQ_STEP,
-    HIGH_BASE_FREQ + symbol * FREQ_STEP,
-  ];
+export type ToneGroup = "pilot" | "tens" | "units";
+export type Band = "low" | "high";
+
+export interface ToneSpec {
+  group: ToneGroup;
+  digit: number | null;
+  band: Band;
+  frequency: number;
 }
 
-export const ALL_FREQUENCIES: { symbol: number; frequency: number; band: "low" | "high" }[] =
-  Array.from({ length: SYMBOL_COUNT }, (_, symbol) => {
-    const [low, high] = symbolFrequencies(symbol);
-    return [
-      { symbol, frequency: low, band: "low" as const },
-      { symbol, frequency: high, band: "high" as const },
-    ];
-  }).flat();
+function lowFrequency(group: ToneGroup, digit: number): number {
+  if (group === "pilot") return PILOT_FREQ;
+  const base = group === "tens" ? TENS_BASE : UNITS_BASE;
+  return base + digit * DIGIT_STEP;
+}
 
-/** Beacon "07" -> [0, 0, 1, 3] (base 4, most significant first). */
-export function symbolsForBeacon(beacon: string): number[] {
-  let value = Number(beacon);
-  if (!Number.isFinite(value)) value = 0;
-  value = ((Math.round(value) % 100) + 100) % 100;
-  const out: number[] = [];
-  for (let i = BEACON_SYMBOLS - 1; i >= 0; i--) {
-    out[i] = value % DATA_SYMBOLS;
-    value = Math.floor(value / DATA_SYMBOLS);
-  }
+/** Both band copies of one tone. */
+export function toneFrequencies(group: ToneGroup, digit = 0): [number, number] {
+  const low = lowFrequency(group, digit);
+  return [low, low + MIRROR_OFFSET];
+}
+
+export const ALL_TONES: ToneSpec[] = (() => {
+  const out: ToneSpec[] = [];
+  const push = (group: ToneGroup, digit: number | null) => {
+    const [low, high] = toneFrequencies(group, digit ?? 0);
+    out.push({ group, digit, band: "low", frequency: low });
+    out.push({ group, digit, band: "high", frequency: high });
+  };
+  push("pilot", null);
+  for (let d = 0; d < DIGITS; d++) push("tens", d);
+  for (let d = 0; d < DIGITS; d++) push("units", d);
   return out;
+})();
+
+export function normaliseBeacon(beacon: string | null | undefined): string | null {
+  if (!beacon) return null;
+  const digits = beacon.replace(/\D/g, "");
+  if (digits.length !== BEACON_DIGITS) return null;
+  return digits;
 }
 
-export function beaconForSymbols(symbols: number[]): string {
-  const value = symbols.reduce((acc, s) => acc * DATA_SYMBOLS + s, 0) % 100;
-  return String(value).padStart(BEACON_DIGITS, "0");
-}
-
-export function checksumOf(symbols: number[]): number {
-  return symbols.reduce((a, b) => a + b, 0) % DATA_SYMBOLS;
-}
-
-export function frameFor(beacon: string): number[] {
-  const symbols = symbolsForBeacon(beacon);
-  return [SYNC_SYMBOL, ...symbols, checksumOf(symbols)];
+/** Beacon "47" -> the six frequencies the emitter holds. */
+export function chordFor(beacon: string): number[] {
+  const tens = Number(beacon[0] ?? 0);
+  const units = Number(beacon[1] ?? 0);
+  return [
+    ...toneFrequencies("pilot"),
+    ...toneFrequencies("tens", tens),
+    ...toneFrequencies("units", units),
+  ];
 }
 
 /* ------------------------------------------------------------------ */
 /* Emitter (faculty device)                                            */
 /* ------------------------------------------------------------------ */
 
+const OSC_COUNT = 6;
+
 export class UltrasonicEmitter {
   private ctx: AudioContext | null = null;
-  private oscLow: OscillatorNode | null = null;
-  private oscHigh: OscillatorNode | null = null;
+  private oscs: OscillatorNode[] = [];
   private gain: GainNode | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private nextSlotTime = 0;
-  private queue: number[] = [];
+  private nextBurstTime = 0;
   private boost = false;
 
   constructor(private readonly getBeacon: () => string | null) {}
@@ -113,8 +119,8 @@ export class UltrasonicEmitter {
   }
 
   private get peakGain() {
-    // Two oscillators sum into one gain node, so halve to keep the peak safe.
-    return (EMIT_GAIN * (this.boost ? BOOST_MULTIPLIER : 1)) / 2;
+    // Six oscillators sum into one gain node; scale so the peak stays safe.
+    return (EMIT_GAIN * (this.boost ? BOOST_MULTIPLIER : 1)) / OSC_COUNT;
   }
 
   async start(): Promise<void> {
@@ -132,82 +138,70 @@ export class UltrasonicEmitter {
     gain.gain.setValueAtTime(0, ctx.currentTime);
     gain.connect(ctx.destination);
 
-    const [low, high] = symbolFrequencies(SYNC_SYMBOL);
-    const oscLow = ctx.createOscillator();
-    const oscHigh = ctx.createOscillator();
-    oscLow.type = "sine";
-    oscHigh.type = "sine";
-    oscLow.frequency.setValueAtTime(low, ctx.currentTime);
-    oscHigh.frequency.setValueAtTime(high, ctx.currentTime);
-    oscLow.connect(gain);
-    oscHigh.connect(gain);
-    oscLow.start();
-    oscHigh.start();
+    const initial = chordFor("00");
+    const oscs = initial.map((frequency) => {
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(frequency, ctx.currentTime);
+      osc.connect(gain);
+      osc.start();
+      return osc;
+    });
 
     this.ctx = ctx;
-    this.oscLow = oscLow;
-    this.oscHigh = oscHigh;
+    this.oscs = oscs;
     this.gain = gain;
-    this.nextSlotTime = ctx.currentTime + 0.1;
-    this.queue = [];
+    this.nextBurstTime = ctx.currentTime + 0.1;
     this.timer = setInterval(() => this.schedule(), 200);
     this.schedule();
   }
 
   private schedule() {
     const ctx = this.ctx;
-    const oscLow = this.oscLow;
-    const oscHigh = this.oscHigh;
     const gain = this.gain;
-    if (!ctx || !oscLow || !oscHigh || !gain) return;
+    if (!ctx || !gain || this.oscs.length !== OSC_COUNT) return;
 
-    const horizon = ctx.currentTime + 1.0;
-    while (this.nextSlotTime < horizon) {
-      if (this.queue.length === 0) {
-        const beacon = this.getBeacon();
-        if (!beacon || beacon.length !== BEACON_DIGITS) {
-          this.nextSlotTime = Math.max(this.nextSlotTime, ctx.currentTime) + 0.2;
-          return;
-        }
-        this.queue = frameFor(beacon);
+    const horizon = ctx.currentTime + 1.2;
+    while (this.nextBurstTime < horizon) {
+      const beacon = normaliseBeacon(this.getBeacon());
+      if (!beacon) {
+        this.nextBurstTime = Math.max(this.nextBurstTime, ctx.currentTime) + 0.2;
+        return;
       }
-      const symbol = this.queue.shift();
-      if (symbol === undefined) continue;
-      const t = Math.max(this.nextSlotTime, ctx.currentTime + 0.02);
-      const tone = TONE_MS / 1000;
-      const [low, high] = symbolFrequencies(symbol);
-      oscLow.frequency.setValueAtTime(low, t);
-      oscHigh.frequency.setValueAtTime(high, t);
-      // Gentle ramps: no hard edges into the speaker driver.
+      const t = Math.max(this.nextBurstTime, ctx.currentTime + 0.02);
+      const frequencies = chordFor(beacon);
+      frequencies.forEach((frequency, i) => {
+        this.oscs[i]?.frequency.setValueAtTime(frequency, t);
+      });
+
+      const burst = BURST_MS / 1000;
       const peak = this.peakGain;
+      // Gentle ramps: no hard edges into the speaker driver.
       gain.gain.setValueAtTime(0, t);
-      gain.gain.linearRampToValueAtTime(peak, t + 0.02);
-      gain.gain.setValueAtTime(peak, t + tone - 0.02);
-      gain.gain.linearRampToValueAtTime(0, t + tone);
-      // Rest the speaker after each complete frame.
-      const rest = this.queue.length === 0 ? FRAME_REST_MS / 1000 : 0;
-      this.nextSlotTime = t + SLOT_MS / 1000 + rest;
+      gain.gain.linearRampToValueAtTime(peak, t + 0.03);
+      gain.gain.setValueAtTime(peak, t + burst - 0.03);
+      gain.gain.linearRampToValueAtTime(0, t + burst);
+
+      this.nextBurstTime = t + burst + REST_MS / 1000;
     }
   }
 
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    for (const osc of [this.oscLow, this.oscHigh]) {
+    for (const osc of this.oscs) {
       try {
-        osc?.stop();
+        osc.stop();
       } catch {
         /* already stopped */
       }
-      osc?.disconnect();
+      osc.disconnect();
     }
+    this.oscs = [];
     this.gain?.disconnect();
     void this.ctx?.close();
     this.ctx = null;
-    this.oscLow = null;
-    this.oscHigh = null;
     this.gain = null;
-    this.queue = [];
   }
 }
 
@@ -215,8 +209,8 @@ export class UltrasonicEmitter {
 /* Signal processing                                                   */
 /* ------------------------------------------------------------------ */
 
-/** Goertzel power of one frequency in a block, returned in dB. */
-export function goertzelDb(
+/** Goertzel power of one frequency in a block (linear, normalised by length). */
+export function goertzelPower(
   buffer: Float32Array,
   sampleRate: number,
   frequency: number,
@@ -232,11 +226,18 @@ export function goertzelDb(
     s2 = s1;
     s1 = s0;
   }
-  const power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
-  return 10 * Math.log10(Math.max(power, 1e-20) / n);
+  return Math.max(s1 * s1 + s2 * s2 - coeff * s1 * s2, 1e-20) / n;
 }
 
-/** Rolling per-frequency noise floor (median of recent observations). */
+export function goertzelDb(
+  buffer: Float32Array,
+  sampleRate: number,
+  frequency: number,
+): number {
+  return 10 * Math.log10(goertzelPower(buffer, sampleRate, frequency));
+}
+
+/** Rolling per-frequency noise floor (low percentile of recent observations). */
 class RollingFloor {
   private ring: number[] = [];
   private index = 0;
@@ -254,8 +255,31 @@ class RollingFloor {
   get value(): number {
     if (this.ring.length === 0) return -120;
     const sorted = [...this.ring].sort((a, b) => a - b);
-    // 40th percentile: biased low so a persistent tone can't lift its own floor.
-    return sorted[Math.floor(sorted.length * 0.4)] ?? -120;
+    // 20th percentile: the emitter rests 30% of the time, so this lands in the
+    // quiet gaps and a held tone can never lift its own floor.
+    return sorted[Math.floor(sorted.length * 0.2)] ?? -120;
+  }
+}
+
+/** Incoherent power integration over the last N blocks. */
+class PowerIntegrator {
+  private ring: number[] = [];
+  private index = 0;
+  private sum = 0;
+
+  constructor(private readonly size: number) {}
+
+  push(power: number): number {
+    if (this.ring.length < this.size) {
+      this.ring.push(power);
+      this.sum += power;
+    } else {
+      this.sum -= this.ring[this.index] ?? 0;
+      this.ring[this.index] = power;
+      this.sum += power;
+      this.index = (this.index + 1) % this.size;
+    }
+    return this.sum / this.ring.length;
   }
 }
 
@@ -264,22 +288,28 @@ class RollingFloor {
 /* ------------------------------------------------------------------ */
 
 const BLOCK_SIZE = 1024;
+/**
+ * Goertzel window, in samples. Longer than the audio block so neighbouring
+ * digit tones (100 Hz apart) fall well outside each other's main lobe.
+ */
+const WINDOW_SIZE = 4096;
+/** ~250 ms of integration at 48 kHz with 1024-sample hops. */
+const INTEGRATION_BLOCKS = 12;
+/** Rolling noise floor window (~5 s). */
+const FLOOR_BLOCKS = 240;
 /** A tone must beat its own rolling floor by this much. */
-const DETECT_MARGIN_DB = 6;
-/** ...and beat the next best symbol by this much. */
-const SEPARATION_DB = 2.5;
-const MAX_SAMPLES = 600;
-/** How many matching frames confirm a beacon (they need not be consecutive). */
-export const REQUIRED_CONFIRMATIONS = 2;
-/** A candidate beacon stays valid this long while waiting for confirmation. */
-const VOTE_TTL_MS = 25000;
-/** Per-tick decay of the displayed frame progress, so it eases down gently. */
-const PROGRESS_DECAY = 0.995;
-
-type Sample = number | null;
+const DETECT_MARGIN_DB = 3.5;
+/** ...and the winning digit must beat the runner-up by this much. */
+const SEPARATION_DB = 2;
+/** Pilot presence gate. */
+const PILOT_MARGIN_DB = 4.5;
+/** Decisions kept for the majority vote (~320 ms at 48 kHz). */
+const VOTE_WINDOW = 15;
+/** Agreeing decisions inside that window needed to accept a beacon. */
+export const REQUIRED_CONFIRMATIONS = 8;
 
 export interface ListenerHandlers {
-  /** Fires once the same 2-digit beacon decodes on two frames within the vote window. */
+  /** Fires once one beacon value wins the rolling majority vote. */
   onBeacon: (beacon: string) => void;
   onLevel?: (heardTone: boolean) => void;
   onSignal?: (signal: SignalReading) => void;
@@ -287,8 +317,9 @@ export interface ListenerHandlers {
 }
 
 export interface ToneBinReading {
-  symbol: number;
-  band: "low" | "high";
+  group: ToneGroup;
+  digit: number | null;
+  band: Band;
   frequency: number;
   db: number;
   floorDb: number;
@@ -298,21 +329,23 @@ export interface ToneBinReading {
 export interface SignalReading {
   strength: number;
   confidence: number;
-  symbol: number | null;
+  /** Progress towards a confirmed lock, 0..1. */
   frameProgress: number;
-  /** Matching frames banked so far for the leading candidate. */
   confirmations: number;
   requiredConfirmations: number;
   candidate: string | null;
+  pilotLocked: boolean;
+  tensDigit: number | null;
+  unitsDigit: number | null;
   /** Live diagnostics for the debug panel. */
   sampleRate: number;
   blockSize: number;
   hopMs: number;
+  integrationMs: number;
   noiseFloorDb: number;
   peakDb: number;
   confidenceDb: number;
   bins: ToneBinReading[];
-  recentSymbols: number[];
 }
 
 async function openMicrophone(): Promise<MediaStream> {
@@ -340,141 +373,171 @@ async function openMicrophone(): Promise<MediaStream> {
   }
 }
 
+interface GroupPick {
+  digit: number | null;
+  margin: number;
+  separation: number;
+  margins: number[];
+}
+
 /**
  * Pure decoder: feed it blocks of microphone samples, it returns telemetry and
- * fires a beacon once enough frames agree. Kept free of Web Audio so it can be
- * exercised directly by tests with synthesised, noisy audio.
+ * fires a beacon once one value wins the rolling vote. Kept free of Web Audio
+ * so it can be exercised directly by tests with synthesised, noisy audio.
  */
 export class BeaconDecoder {
-  private samples: Sample[] = [];
-  private floors: RollingFloor[];
-  /** Banked votes per candidate beacon — never reset by a noisy frame. */
-  private votes = new Map<string, { count: number; last: number }>();
-  private heldProgress = 0;
+  private readonly floors: RollingFloor[];
+  private readonly integrators: PowerIntegrator[];
+  /** Sliding analysis window, longer than one audio block. */
+  private readonly window: Float32Array;
+  private windowFilled = 0;
+  private decisions: (string | null)[] = [];
+  private locked = false;
   readonly hopMs: number;
+  readonly integrationMs: number;
 
   constructor(
     private readonly sampleRate: number,
     private readonly blockSize: number = BLOCK_SIZE,
   ) {
     this.hopMs = (this.blockSize / this.sampleRate) * 1000;
-    this.floors = ALL_FREQUENCIES.map(
-      () => new RollingFloor(Math.max(8, Math.round(2000 / this.hopMs))),
-    );
+    this.integrationMs = this.hopMs * INTEGRATION_BLOCKS;
+    this.window = new Float32Array(Math.max(WINDOW_SIZE, this.blockSize));
+    this.floors = ALL_TONES.map(() => new RollingFloor(FLOOR_BLOCKS));
+    this.integrators = ALL_TONES.map(() => new PowerIntegrator(INTEGRATION_BLOCKS));
+  }
+
+  /** Shift a new block into the sliding window. */
+  private slide(block: Float32Array) {
+    const size = this.window.length;
+    const take = Math.min(block.length, size);
+    this.window.copyWithin(0, take);
+    this.window.set(block.subarray(block.length - take), size - take);
+    this.windowFilled = Math.min(size, this.windowFilled + take);
+  }
+
+
+  private pick(group: "tens" | "units", margins: number[]): GroupPick {
+    const values: number[] = [];
+    for (let d = 0; d < DIGITS; d++) {
+      let best = -Infinity;
+      ALL_TONES.forEach((tone, i) => {
+        // Band diversity: a digit only needs ONE of its two copies to survive.
+        if (tone.group === group && tone.digit === d) {
+          best = Math.max(best, margins[i] ?? -Infinity);
+        }
+      });
+      values.push(best);
+    }
+    let digit = 0;
+    let margin = -Infinity;
+    values.forEach((m, d) => {
+      if (m > margin) {
+        margin = m;
+        digit = d;
+      }
+    });
+    const runnerUp = values
+      .filter((_, d) => d !== digit)
+      .reduce((a, b) => Math.max(a, b), -Infinity);
+    const separation = margin - runnerUp;
+    const ok = margin > DETECT_MARGIN_DB && separation > SEPARATION_DB;
+    return { digit: ok ? digit : null, margin, separation, margins: values };
   }
 
   push(
     block: Float32Array,
-    now: number = Date.now(),
+    _now: number = Date.now(),
   ): { reading: SignalReading; beacon: string | null; detected: boolean } {
-    const levels = ALL_FREQUENCIES.map((tone) =>
-      goertzelDb(block, this.sampleRate, tone.frequency),
-    );
+    this.slide(block);
+    const analysis =
+      this.windowFilled >= this.window.length
+        ? this.window
+        : this.window.subarray(this.window.length - this.windowFilled);
+    const levels = ALL_TONES.map((tone, i) => {
+      const power = goertzelPower(analysis, this.sampleRate, tone.frequency);
+      return 10 * Math.log10(this.integrators[i]?.push(power) ?? power);
+    });
     const floorValues = this.floors.map((f) => f.value);
     const margins = levels.map((db, i) => db - (floorValues[i] ?? -120));
-
-    // Band diversity: a symbol only needs ONE of its two bands to come through.
-    const symbolMargins = Array.from({ length: SYMBOL_COUNT }, (_, symbol) => {
-      let best = -Infinity;
-      ALL_FREQUENCIES.forEach((tone, i) => {
-        if (tone.symbol === symbol) best = Math.max(best, margins[i] ?? -Infinity);
-      });
-      return best;
-    });
-
-    let bestSymbol = 0;
-    let bestMargin = -Infinity;
-    symbolMargins.forEach((m, s) => {
-      if (m > bestMargin) {
-        bestMargin = m;
-        bestSymbol = s;
-      }
-    });
-    const runnerUp = symbolMargins
-      .filter((_, s) => s !== bestSymbol)
-      .reduce((a, b) => Math.max(a, b), -Infinity);
-
-    const detected =
-      bestMargin > DETECT_MARGIN_DB && bestMargin - runnerUp > SEPARATION_DB;
-
-    // Every tone updates its own floor. The 40th-percentile estimate stays low
-    // even while that tone is active, since each tone is only on ~1/6 of the
-    // time, and it keeps the reference honest for all symbols alike.
     levels.forEach((db, i) => this.floors[i]?.push(db));
 
-    this.samples.push(detected ? bestSymbol : null);
-    if (this.samples.length > MAX_SAMPLES) this.samples.shift();
-
-    // Drop only stale candidates; a noisy frame never wipes banked progress.
-    this.votes.forEach((v, key) => {
-      if (now - v.last > VOTE_TTL_MS) this.votes.delete(key);
+    let pilotMargin = -Infinity;
+    ALL_TONES.forEach((tone, i) => {
+      if (tone.group === "pilot") pilotMargin = Math.max(pilotMargin, margins[i] ?? -Infinity);
     });
+    const pilotLocked = pilotMargin > PILOT_MARGIN_DB;
 
-    const decoded = decodeFrame(this.samples, this.hopMs);
-    let fired: string | null = null;
-    if (decoded) {
-      const entry = this.votes.get(decoded.beacon) ?? { count: 0, last: now };
-      entry.count += 1;
-      entry.last = now;
-      this.votes.set(decoded.beacon, entry);
-      // Consume only the samples belonging to the decoded frame, so a partially
-      // received next frame keeps its progress instead of restarting.
-      this.samples = this.samples.slice(decoded.endIndex + 1);
-      if (entry.count >= REQUIRED_CONFIRMATIONS) {
-        this.votes.clear();
-        this.heldProgress = 1;
-        fired = decoded.beacon;
-      }
-    }
+    const tens = this.pick("tens", margins);
+    const units = this.pick("units", margins);
 
+    const decision =
+      pilotLocked && tens.digit !== null && units.digit !== null
+        ? `${tens.digit}${units.digit}`
+        : null;
+
+    this.decisions.push(decision);
+    if (this.decisions.length > VOTE_WINDOW) this.decisions.shift();
+
+    const counts = new Map<string, number>();
+    this.decisions.forEach((d) => {
+      if (d) counts.set(d, (counts.get(d) ?? 0) + 1);
+    });
     let candidate: string | null = null;
     let confirmations = 0;
-    this.votes.forEach((v, key) => {
-      if (v.count > confirmations) {
-        confirmations = v.count;
-        candidate = key;
+    counts.forEach((count, value) => {
+      if (count > confirmations) {
+        confirmations = count;
+        candidate = value;
       }
     });
 
-    const live = decoded ? 1 : frameProgressFor(this.samples, this.hopMs);
-    this.heldProgress = Math.max(live, this.heldProgress * PROGRESS_DECAY);
+    let fired: string | null = null;
+    if (candidate && confirmations >= REQUIRED_CONFIRMATIONS && !this.locked) {
+      this.locked = true;
+      fired = candidate;
+    }
+    if (confirmations === 0) this.locked = false;
 
     const peakDb = levels.reduce((a, b) => Math.max(a, b), -Infinity);
     const sortedFloors = [...floorValues].sort((a, b) => a - b);
     const floorDb = sortedFloors[Math.floor(sortedFloors.length / 2)] ?? -120;
+    const bestMargin = Math.max(tens.margin, units.margin, pilotMargin);
 
     const reading: SignalReading = {
-      strength: Math.max(0, Math.min(1, bestMargin / 18)),
-      confidence: Math.max(0, Math.min(1, (bestMargin - runnerUp) / 12)),
-      symbol: detected ? bestSymbol : null,
-      frameProgress: this.heldProgress,
+      strength: Math.max(0, Math.min(1, pilotMargin / 15)),
+      confidence: Math.max(0, Math.min(1, Math.min(tens.separation, units.separation) / 10)),
+      frameProgress: Math.min(1, confirmations / REQUIRED_CONFIRMATIONS),
       confirmations,
       requiredConfirmations: REQUIRED_CONFIRMATIONS,
       candidate,
+      pilotLocked,
+      tensDigit: tens.digit,
+      unitsDigit: units.digit,
       sampleRate: this.sampleRate,
       blockSize: this.blockSize,
       hopMs: this.hopMs,
+      integrationMs: this.integrationMs,
       noiseFloorDb: floorDb,
       peakDb,
       confidenceDb: bestMargin,
-      bins: ALL_FREQUENCIES.map((tone, i) => ({
-        symbol: tone.symbol,
+      bins: ALL_TONES.map((tone, i) => ({
+        group: tone.group,
+        digit: tone.digit,
         band: tone.band,
         frequency: tone.frequency,
         db: levels[i] ?? -Infinity,
         floorDb: floorValues[i] ?? -120,
         marginDb: margins[i] ?? 0,
       })),
-      recentSymbols: symbolRuns(this.samples, this.hopMs).slice(-FRAME_SYMBOLS * 2),
     };
 
-    return { reading, beacon: fired, detected };
+    return { reading, beacon: fired, detected: pilotLocked };
   }
 
   reset() {
-    this.samples = [];
-    this.votes.clear();
-    this.heldProgress = 0;
+    this.decisions = [];
+    this.locked = false;
   }
 }
 
@@ -544,101 +607,4 @@ export class UltrasonicListener {
     this.decoder?.reset();
     this.decoder = null;
   }
-}
-
-
-interface Run {
-  symbol: number;
-  /** Index of the last sample belonging to this tone. */
-  end: number;
-}
-
-/** Group readings into tones while tolerating short mobile mic dropouts. */
-function symbolRunsDetailed(samples: Sample[], hopMs: number): Run[] {
-  const minRun = Math.max(2, Math.floor(TONE_MS / hopMs / 2));
-  // Two silent hops end a tone. The 80 ms inter-tone gap is ~3-4 hops, so
-  // repeated symbols still split into separate runs, while a single dropped
-  // hop inside a tone is tolerated.
-  const maxDropout = 2;
-  const runs: Run[] = [];
-  let current: number[] = [];
-  let currentEnd = -1;
-  let silentTicks = 0;
-
-  const flush = () => {
-    if (current.length >= minRun) {
-      const counts = new Map<number, number>();
-      for (const s of current) counts.set(s, (counts.get(s) ?? 0) + 1);
-      const firstSymbol = current[0];
-      if (firstSymbol !== undefined) {
-        let winner = firstSymbol;
-        let bestCount = 0;
-        counts.forEach((count, symbol) => {
-          if (count > bestCount) {
-            bestCount = count;
-            winner = symbol;
-          }
-        });
-        runs.push({ symbol: winner, end: currentEnd });
-      }
-    }
-    current = [];
-  };
-
-  // Despeckle: a symbol seen for a single hop is noise, not a tone.
-  const clean: Sample[] = samples.map((s, i) =>
-    s !== null && (s === samples[i - 1] || s === samples[i + 1]) ? s : null,
-  );
-
-  clean.forEach((s, index) => {
-    if (s === null) {
-      silentTicks += 1;
-      if (silentTicks >= maxDropout) flush();
-    } else {
-      // A change of symbol also ends the previous tone.
-      if (current.length > 0 && current[current.length - 1] !== s) flush();
-      silentTicks = 0;
-      current.push(s);
-      currentEnd = index;
-    }
-  });
-  flush();
-  return runs;
-}
-
-function symbolRuns(samples: Sample[], hopMs: number): number[] {
-  return symbolRunsDetailed(samples, hopMs).map((r) => r.symbol);
-}
-
-function frameProgressFor(samples: Sample[], hopMs: number): number {
-  const runs = symbolRuns(samples, hopMs);
-  const syncIndex = runs.lastIndexOf(SYNC_SYMBOL);
-  if (syncIndex < 0) return 0;
-  return Math.min(1, (runs.length - syncIndex) / FRAME_SYMBOLS);
-}
-
-/** Decode the most recent complete frame, reporting where it ended. */
-export function decodeFrame(
-  samples: Sample[],
-  hopMs = (BLOCK_SIZE / 48000) * 1000,
-): { beacon: string; endIndex: number } | null {
-  const runs = symbolRunsDetailed(samples, hopMs);
-
-  for (let i = runs.length - FRAME_SYMBOLS; i >= 0; i--) {
-    if (runs[i]?.symbol !== SYNC_SYMBOL) continue;
-    const body = runs.slice(i + 1, i + FRAME_SYMBOLS);
-    if (body.length !== FRAME_SYMBOLS - 1) continue;
-    if (body.some((r) => r.symbol >= DATA_SYMBOLS)) continue;
-    const symbols = body.slice(0, BEACON_SYMBOLS).map((r) => r.symbol);
-    const last = body[BEACON_SYMBOLS];
-    if (last === undefined) continue;
-    if (checksumOf(symbols) === last.symbol) {
-      return { beacon: beaconForSymbols(symbols), endIndex: last.end };
-    }
-  }
-  return null;
-}
-
-export function decodeSamples(samples: Sample[], hopMs?: number): string | null {
-  return decodeFrame(samples, hopMs)?.beacon ?? null;
 }
