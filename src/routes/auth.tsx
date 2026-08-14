@@ -63,10 +63,20 @@ function AuthPage() {
         },
       },
     });
-    setLoading(false);
     if (error) {
+      setLoading(false);
       toast.error(error.message);
-    } else if (data.session) {
+      return;
+    }
+    // Ask for mic + location once, right here inside the user gesture. The
+    // browser remembers the grant, so later visits turn both on silently.
+    const granted = await sensors.start();
+    sensors.release();
+    if (granted.mic !== "on" || granted.location !== "on") {
+      toast.warning("Allow microphone and location so attendance can mark you automatically.");
+    }
+    setLoading(false);
+    if (data.session) {
       navigate({ to: "/home" });
     } else {
       toast.success("Check your email to confirm your account, then sign in.");

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthUser, useIsStaff, useProfile, useRoles } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
+import { SensorStatus } from "@/components/SensorStatus";
 import { cn } from "@/lib/utils";
 
 const studentLinks = [
