@@ -298,11 +298,11 @@ const INTEGRATION_BLOCKS = 12;
 /** Rolling noise floor window (~5 s). */
 const FLOOR_BLOCKS = 240;
 /** A tone must beat its own rolling floor by this much. */
-const DETECT_MARGIN_DB = 5;
+const DETECT_MARGIN_DB = 3.5;
 /** ...and the winning digit must beat the runner-up by this much. */
-const SEPARATION_DB = 2.5;
+const SEPARATION_DB = 1.5;
 /** Pilot presence gate. */
-const PILOT_MARGIN_DB = 4;
+const PILOT_MARGIN_DB = 3;
 /** Decisions kept for the majority vote (~320 ms at 48 kHz). */
 const VOTE_WINDOW = 15;
 /** Agreeing decisions inside that window needed to accept a beacon. */
