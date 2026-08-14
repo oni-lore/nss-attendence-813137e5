@@ -35,21 +35,13 @@ function StudentHome() {
   const listenerRef = useRef<UltrasonicListener | null>(null);
   const busyRef = useRef(false);
 
+  const fetchActiveSession = useServerFn(getActiveSession);
   const activeSession = useQuery({
     queryKey: ["active-session"],
     refetchInterval: 5000,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sessions")
-        .select("id, started_at, radius_m, require_location, events(title, event_type, hours_credit)")
-        .is("closed_at", null)
-        .order("started_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    queryFn: async () => (await fetchActiveSession()) ?? null,
   });
+
 
   const sessionId = activeSession.data?.id;
 
