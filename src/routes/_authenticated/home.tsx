@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getDeviceHash, useAuthUser } from "@/hooks/useAuth";
 import { UltrasonicListener, type SignalReading } from "@/lib/ultrasonic";
 import { getPosition } from "@/lib/geo";
-import { checkIn } from "@/lib/attendance.functions";
+import { checkIn, getActiveSession } from "@/lib/attendance.functions";
 import { MicDiagnostics } from "@/components/MicDiagnostics";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,21 +35,13 @@ function StudentHome() {
   const listenerRef = useRef<UltrasonicListener | null>(null);
   const busyRef = useRef(false);
 
+  const fetchActiveSession = useServerFn(getActiveSession);
   const activeSession = useQuery({
     queryKey: ["active-session"],
     refetchInterval: 5000,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sessions")
-        .select("id, started_at, radius_m, require_location, events(title, event_type, hours_credit)")
-        .is("closed_at", null)
-        .order("started_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    queryFn: async () => (await fetchActiveSession()) ?? null,
   });
+
 
   const sessionId = activeSession.data?.id;
 
@@ -152,9 +144,14 @@ function StudentHome() {
   }, [status]);
 
   const alreadyPresent = Boolean(myRecord.data) || status === "present";
-  const event = activeSession.data?.events as
-    | { title: string; event_type: string; hours_credit: number }
-    | undefined;
+  const event = activeSession.data
+    ? {
+        title: activeSession.data.title,
+        event_type: activeSession.data.eventType,
+        hours_credit: activeSession.data.hoursCredit,
+      }
+    : undefined;
+
 
   if (activeSession.isLoading) {
     return (
