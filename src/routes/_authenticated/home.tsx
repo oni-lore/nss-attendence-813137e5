@@ -144,9 +144,14 @@ function StudentHome() {
   }, [status]);
 
   const alreadyPresent = Boolean(myRecord.data) || status === "present";
-  const event = activeSession.data?.events as
-    | { title: string; event_type: string; hours_credit: number }
-    | undefined;
+  const event = activeSession.data
+    ? {
+        title: activeSession.data.title,
+        event_type: activeSession.data.eventType,
+        hours_credit: activeSession.data.hoursCredit,
+      }
+    : undefined;
+
 
   if (activeSession.isLoading) {
     return (
