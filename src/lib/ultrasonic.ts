@@ -449,8 +449,13 @@ export class BeaconDecoder {
     block: Float32Array,
     _now: number = Date.now(),
   ): { reading: SignalReading; beacon: string | null; detected: boolean } {
+    this.slide(block);
+    const analysis =
+      this.windowFilled >= this.window.length
+        ? this.window
+        : this.window.subarray(this.window.length - this.windowFilled);
     const levels = ALL_TONES.map((tone, i) => {
-      const power = goertzelPower(block, this.sampleRate, tone.frequency);
+      const power = goertzelPower(analysis, this.sampleRate, tone.frequency);
       return 10 * Math.log10(this.integrators[i]?.push(power) ?? power);
     });
     const floorValues = this.floors.map((f) => f.value);
