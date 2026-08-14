@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthUser } from "@/hooks/useAuth";
+import { sensors } from "@/lib/sensors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,9 +39,16 @@ function AuthPage() {
       email: String(form.get("email")),
       password: String(form.get("password")),
     });
+    if (error) {
+      setLoading(false);
+      toast.error(error.message);
+      return;
+    }
+    // Re-arm the sensors inside the click that signed the user in.
+    await sensors.start();
+    sensors.release();
     setLoading(false);
-    if (error) toast.error(error.message);
-    else navigate({ to: "/home" });
+    navigate({ to: "/home" });
   }
 
   async function handleSignUp(e: React.FormEvent<HTMLFormElement>) {
@@ -63,10 +71,20 @@ function AuthPage() {
         },
       },
     });
-    setLoading(false);
     if (error) {
+      setLoading(false);
       toast.error(error.message);
-    } else if (data.session) {
+      return;
+    }
+    // Ask for mic + location once, right here inside the user gesture. The
+    // browser remembers the grant, so later visits turn both on silently.
+    const granted = await sensors.start();
+    sensors.release();
+    if (granted.mic !== "on" || granted.location !== "on") {
+      toast.warning("Allow microphone and location so attendance can mark you automatically.");
+    }
+    setLoading(false);
+    if (data.session) {
       navigate({ to: "/home" });
     } else {
       toast.success("Check your email to confirm your account, then sign in.");

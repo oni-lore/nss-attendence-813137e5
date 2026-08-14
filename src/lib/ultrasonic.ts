@@ -1,3 +1,5 @@
+import { sensors } from "@/lib/sensors";
+
 /**
  * Ultrasonic data-over-sound link.
  *
@@ -314,6 +316,12 @@ export interface SignalReading {
 }
 
 async function openMicrophone(): Promise<MediaStream> {
+  // The app keeps a warm mic open while it is in the foreground; clone it so
+  // stopping the listener never closes the shared capture.
+  const shared = sensors.micStream;
+  if (shared && shared.getAudioTracks().some((t: MediaStreamTrack) => t.readyState === "live")) {
+    return shared.clone();
+  }
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("This browser cannot use the microphone.");
   }
