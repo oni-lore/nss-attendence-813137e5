@@ -109,6 +109,33 @@ export const getSessionCode = createServerFn({ method: "POST" })
     return { code, validUntilMs, closed: false };
   });
 
+/** Safe, non-sensitive view of the open session for students (no GPS, no beacon). */
+export const getActiveSession = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
+      .from("sessions")
+      .select("id, started_at, radius_m, require_location, events(title, event_type, hours_credit)")
+      .is("closed_at", null)
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return null;
+    const event = Array.isArray(data.events) ? data.events[0] : data.events;
+    return {
+      id: data.id as string,
+      startedAt: data.started_at as string,
+      radiusM: data.radius_m as number,
+      requireLocation: data.require_location as boolean,
+      title: event?.title ?? "NSS activity",
+      eventType: event?.event_type ?? "regular",
+      hoursCredit: event?.hours_credit ?? 0,
+    };
+  });
+
+
 const checkInSchema = z.object({
   /** 6-digit rotating code, for the typed fallback path. */
   code: z.string().regex(/^\d{6}$/).nullable().default(null),
