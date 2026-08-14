@@ -288,7 +288,12 @@ class PowerIntegrator {
 /* ------------------------------------------------------------------ */
 
 const BLOCK_SIZE = 1024;
-/** ~250 ms of integration at 48 kHz with 1024-sample blocks. */
+/**
+ * Goertzel window, in samples. Longer than the audio block so neighbouring
+ * digit tones (100 Hz apart) fall well outside each other's main lobe.
+ */
+const WINDOW_SIZE = 4096;
+/** ~250 ms of integration at 48 kHz with 1024-sample hops. */
 const INTEGRATION_BLOCKS = 12;
 /** Rolling noise floor window (~5 s). */
 const FLOOR_BLOCKS = 240;
