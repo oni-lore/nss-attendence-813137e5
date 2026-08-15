@@ -31,6 +31,11 @@ function StudentHome() {
   const [signalStrength, setSignalStrength] = useState(0);
   const [frameProgress, setFrameProgress] = useState(0);
   const [reading, setReading] = useState<SignalReading | null>(null);
+  const [lock, setLock] = useState<{
+    candidate: string;
+    confirmations: number;
+    required: number;
+  } | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const listenerRef = useRef<UltrasonicListener | null>(null);
   const busyRef = useRef(false);
@@ -69,6 +74,7 @@ function StudentHome() {
     setSignalStrength(0);
     setFrameProgress(0);
     setReading(null);
+    setLock(null);
   }, []);
 
   useEffect(() => stopListening, [stopListening]);
@@ -121,6 +127,17 @@ function StudentHome() {
         setSignalStrength((current) => current * 0.72 + signal.strength * 0.28);
         setFrameProgress(signal.frameProgress);
         setReading(signal);
+        if (signal.confirmations > 0 && signal.candidate) {
+          // Keep the lock line steady: never flicker away or count backwards.
+          setLock((prev) => ({
+            candidate: signal.candidate!,
+            confirmations:
+              prev && prev.candidate === signal.candidate
+                ? Math.max(prev.confirmations, signal.confirmations)
+                : signal.confirmations,
+            required: signal.requiredConfirmations,
+          }));
+        }
       },
     });
 
@@ -248,10 +265,10 @@ function StudentHome() {
                       style={{ width: `${Math.round(signalStrength * 100)}%` }}
                     />
                   </div>
-                  {reading && reading.confirmations > 0 && (
+                  {lock && (
                     <p className="text-xs text-success">
-                      Beacon {reading.candidate} locked · {reading.confirmations}/
-                      {reading.requiredConfirmations} confirmations
+                      Beacon {lock.candidate} locked · {lock.confirmations}/{lock.required}{" "}
+                      confirmations
                     </p>
                   )}
                 </div>

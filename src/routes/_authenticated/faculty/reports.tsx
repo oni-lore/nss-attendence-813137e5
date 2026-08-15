@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChevronDown, Download } from "lucide-react";
+import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,35 +45,32 @@ function ReportsPage() {
     },
   });
 
-  function exportCsv(title: string) {
+  function exportXlsx(title: string) {
     const rows = (roster.data ?? []).map((r) => {
       const p = r.profiles as unknown as {
         full_name: string;
         nss_id: string | null;
         department: string | null;
       } | null;
-      return [
-        p?.full_name ?? "",
-        p?.nss_id ?? "",
-        p?.department ?? "",
-        r.method,
-        r.distance_m == null ? "" : Math.round(r.distance_m),
-        new Date(r.marked_at).toLocaleString(),
-      ];
+      return {
+        Name: p?.full_name ?? "",
+        "NSS ID": p?.nss_id ?? "",
+        Department: p?.department ?? "",
+        Method: r.method,
+        "Distance (m)": r.distance_m == null ? "" : Math.round(r.distance_m),
+        "Marked at": new Date(r.marked_at).toLocaleString(),
+      };
     });
-    const csv = [
-      ["Name", "NSS ID", "Department", "Method", "Distance (m)", "Marked at"],
-      ...rows,
-    ]
-      .map((line) => line.map((c) => `"${String(c).replaceAll('"', '""')}"`).join(","))
-      .join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${title.replaceAll(/[^a-z0-9]+/gi, "-").toLowerCase()}-attendance.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const sheet = XLSX.utils.json_to_sheet(rows);
+    sheet["!cols"] = [{ wch: 26 }, { wch: 14 }, { wch: 20 }, { wch: 12 }, { wch: 14 }, { wch: 22 }];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Attendance");
+    XLSX.writeFile(
+      book,
+      `${title.replaceAll(/[^a-z0-9]+/gi, "-").toLowerCase()}-attendance.xlsx`,
+    );
   }
+
 
   return (
     <Card>
@@ -122,9 +120,9 @@ function ReportsPage() {
                       size="sm"
                       variant="secondary"
                       disabled={(roster.data ?? []).length === 0}
-                      onClick={() => exportCsv(event?.title ?? "session")}
+                      onClick={() => exportXlsx(event?.title ?? "session")}
                     >
-                      <Download className="h-4 w-4" /> Export CSV
+                      <Download className="h-4 w-4" /> Export Excel
                     </Button>
                   </div>
                   {(roster.data ?? []).map((r) => {
