@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChevronDown, Download } from "lucide-react";
+import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -119,9 +120,9 @@ function ReportsPage() {
                       size="sm"
                       variant="secondary"
                       disabled={(roster.data ?? []).length === 0}
-                      onClick={() => exportCsv(event?.title ?? "session")}
+                      onClick={() => exportXlsx(event?.title ?? "session")}
                     >
-                      <Download className="h-4 w-4" /> Export CSV
+                      <Download className="h-4 w-4" /> Export Excel
                     </Button>
                   </div>
                   {(roster.data ?? []).map((r) => {
