@@ -37,7 +37,9 @@ function ReportsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("attendance")
-        .select("id, marked_at, method, distance_m, profiles(full_name, nss_id, department)")
+        .select(
+          "id, marked_at, method, distance_m, profiles!attendance_student_id_profiles_fkey(full_name, nss_id, department)",
+        )
         .eq("session_id", openId!)
         .order("marked_at");
       if (error) throw error;
