@@ -459,8 +459,24 @@ export class BeaconDecoder {
       return 10 * Math.log10(this.integrators[i]?.push(power) ?? power);
     });
     const floorValues = this.floors.map((f) => f.value);
-    const margins = levels.map((db, i) => db - (floorValues[i] ?? -120));
+    // Instantaneous, band-local noise reference: at most one digit tone per
+    // group can be the signal, so the median across a band's twenty digit bins
+    // is what the room sounds like right now. Using it alongside the rolling
+    // floor means detection does not have to wait for the floor to warm up.
+    const bandReference = (band: Band): number => {
+      const values: number[] = [];
+      ALL_TONES.forEach((tone, i) => {
+        if (tone.band === band && tone.group !== "pilot") values.push(levels[i] ?? -120);
+      });
+      values.sort((a, b) => a - b);
+      return values[Math.floor(values.length / 2)] ?? -120;
+    };
+    const references: Record<Band, number> = { low: bandReference("low"), high: bandReference("high") };
+    const margins = levels.map(
+      (db, i) => db - Math.max(floorValues[i] ?? -120, references[ALL_TONES[i]!.band]),
+    );
     levels.forEach((db, i) => this.floors[i]?.push(db));
+
 
     let pilotMargin = -Infinity;
     ALL_TONES.forEach((tone, i) => {
