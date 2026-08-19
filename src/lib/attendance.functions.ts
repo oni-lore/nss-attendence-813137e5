@@ -16,7 +16,14 @@ const startSchema = z.object({
   longitude: z.number().min(-180).max(180).nullable(),
   radiusM: z.number().int().min(20).max(5000).default(150),
   requireLocation: z.boolean().default(true),
+  /** Radius of the faculty "chunk" — the permitted attendance area. */
+  chunkRadiusM: z.number().int().min(10).max(500).default(30),
+  /** How far the faculty must move before the chunk re-centres. */
+  movementThresholdM: z.number().int().min(5).max(200).default(15),
+  /** Minimum tone strength above the room noise, in dB, to count as "at the desk". */
+  minSnrDb: z.number().min(0).max(40).default(9),
 });
+
 
 export const startSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
