@@ -18,28 +18,34 @@ export type Database = {
         Row: {
           device_hash: string | null
           distance_m: number | null
+          flagged: boolean
           id: string
           marked_at: string
           method: Database["public"]["Enums"]["attendance_method"]
           session_id: string
+          snr_db: number | null
           student_id: string
         }
         Insert: {
           device_hash?: string | null
           distance_m?: number | null
+          flagged?: boolean
           id?: string
           marked_at?: string
           method?: Database["public"]["Enums"]["attendance_method"]
           session_id: string
+          snr_db?: number | null
           student_id: string
         }
         Update: {
           device_hash?: string | null
           distance_m?: number | null
+          flagged?: boolean
           id?: string
           marked_at?: string
           method?: Database["public"]["Enums"]["attendance_method"]
           session_id?: string
+          snr_db?: number | null
           student_id?: string
         }
         Relationships: [
@@ -58,6 +64,83 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      attendance_flags: {
+        Row: {
+          conflicting_student_id: string | null
+          created_at: string
+          details: string | null
+          device_hash: string
+          id: string
+          reason: string
+          resolved: boolean
+          session_id: string | null
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          conflicting_student_id?: string | null
+          created_at?: string
+          details?: string | null
+          device_hash: string
+          id?: string
+          reason: string
+          resolved?: boolean
+          session_id?: string | null
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          conflicting_student_id?: string | null
+          created_at?: string
+          details?: string | null
+          device_hash?: string
+          id?: string
+          reason?: string
+          resolved?: boolean
+          session_id?: string | null
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "attendance_flags_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      device_bindings: {
+        Row: {
+          created_at: string
+          device_hash: string
+          first_seen_at: string
+          id: string
+          last_seen_at: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          device_hash: string
+          first_seen_at?: string
+          id?: string
+          last_seen_at?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          device_hash?: string
+          first_seen_at?: string
+          id?: string
+          last_seen_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       events: {
         Row: {
@@ -160,39 +243,60 @@ export type Database = {
       sessions: {
         Row: {
           beacon: string
+          beacon_marks: number
+          beacon_rotate_every: number
+          beacon_rotated_at: string
+          chunk_radius_m: number
           closed_at: string | null
           created_at: string
           event_id: string
           id: string
           latitude: number | null
+          location_updated_at: string | null
           longitude: number | null
+          min_snr_db: number
           moderator_id: string
+          movement_threshold_m: number
           radius_m: number
           require_location: boolean
           started_at: string
         }
         Insert: {
           beacon: string
+          beacon_marks?: number
+          beacon_rotate_every?: number
+          beacon_rotated_at?: string
+          chunk_radius_m?: number
           closed_at?: string | null
           created_at?: string
           event_id: string
           id?: string
           latitude?: number | null
+          location_updated_at?: string | null
           longitude?: number | null
+          min_snr_db?: number
           moderator_id: string
+          movement_threshold_m?: number
           radius_m?: number
           require_location?: boolean
           started_at?: string
         }
         Update: {
           beacon?: string
+          beacon_marks?: number
+          beacon_rotate_every?: number
+          beacon_rotated_at?: string
+          chunk_radius_m?: number
           closed_at?: string | null
           created_at?: string
           event_id?: string
           id?: string
           latitude?: number | null
+          location_updated_at?: string | null
           longitude?: number | null
+          min_snr_db?: number
           moderator_id?: string
+          movement_threshold_m?: number
           radius_m?: number
           require_location?: boolean
           started_at?: string
@@ -233,6 +337,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      consume_beacon: {
+        Args: { _beacon: string; _session_id: string }
+        Returns: string
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
