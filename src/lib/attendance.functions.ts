@@ -72,10 +72,15 @@ export const startSession = createServerFn({ method: "POST" })
         longitude: data.longitude,
         radius_m: data.radiusM,
         require_location: data.requireLocation && hasCoords,
+        chunk_radius_m: data.chunkRadiusM,
+        movement_threshold_m: data.movementThresholdM,
+        min_snr_db: data.minSnrDb,
+        location_updated_at: hasCoords ? new Date().toISOString() : null,
       })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
+
 
 
     const { error: secretError } = await supabaseAdmin
