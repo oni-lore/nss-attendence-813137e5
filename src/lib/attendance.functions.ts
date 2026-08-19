@@ -121,6 +121,91 @@ export const getSessionCode = createServerFn({ method: "POST" })
     return { code, validUntilMs, closed: false };
   });
 
+/**
+ * Faculty location heartbeat. The chunk (permitted attendance area) is centred
+ * on the faculty phone and only re-centres once the faculty has actually moved
+ * further than the session's movement threshold, so ordinary GPS jitter never
+ * drags the zone around.
+ */
+export const updateSessionLocation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        sessionId: z.string().uuid(),
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        accuracyM: z.number().min(0).max(10_000).nullable().default(null),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: staff } = await context.supabase.rpc("is_staff", {
+      _user_id: context.userId,
+    });
+    if (!staff) throw new Error("Only faculty can move the attendance zone.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: session, error } = await supabaseAdmin
+      .from("sessions")
+      .select("id, latitude, longitude, movement_threshold_m, closed_at")
+      .eq("id", data.sessionId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!session || session.closed_at) return { moved: false, distanceM: null };
+
+    const hasCentre = session.latitude != null && session.longitude != null;
+    const distance = hasCentre
+      ? haversineMeters(session.latitude!, session.longitude!, data.latitude, data.longitude)
+      : null;
+
+    if (hasCentre && distance !== null && distance < session.movement_threshold_m) {
+      return { moved: false, distanceM: distance };
+    }
+
+    const { error: updateError } = await supabaseAdmin
+      .from("sessions")
+      .update({
+        latitude: data.latitude,
+        longitude: data.longitude,
+        location_updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.sessionId);
+    if (updateError) throw new Error(updateError.message);
+    return { moved: true, distanceM: distance };
+  });
+
+/** Faculty can retune the zone size and the desk-closeness threshold mid-session. */
+export const updateSessionSettings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        sessionId: z.string().uuid(),
+        chunkRadiusM: z.number().int().min(10).max(500).optional(),
+        minSnrDb: z.number().min(0).max(40).optional(),
+        movementThresholdM: z.number().int().min(5).max(200).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: staff } = await context.supabase.rpc("is_staff", {
+      _user_id: context.userId,
+    });
+    if (!staff) throw new Error("Only faculty can change session settings.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const patch: Record<string, number> = {};
+    if (data.chunkRadiusM != null) patch['chunk_radius_m'] = data.chunkRadiusM;
+    if (data.minSnrDb != null) patch['min_snr_db'] = data.minSnrDb;
+    if (data.movementThresholdM != null) patch['movement_threshold_m'] = data.movementThresholdM;
+    if (Object.keys(patch).length === 0) return { ok: true };
+
+    const { error } = await supabaseAdmin.from("sessions").update(patch).eq("id", data.sessionId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
 /** Safe, non-sensitive view of the open session for students (no GPS, no beacon). */
 export const getActiveSession = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -128,7 +213,9 @@ export const getActiveSession = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("sessions")
-      .select("id, started_at, radius_m, require_location, events(title, event_type, hours_credit)")
+      .select(
+        "id, started_at, radius_m, require_location, chunk_radius_m, min_snr_db, events(title, event_type, hours_credit)",
+      )
       .is("closed_at", null)
       .order("started_at", { ascending: false })
       .limit(1)
@@ -141,11 +228,14 @@ export const getActiveSession = createServerFn({ method: "GET" })
       startedAt: data.started_at as string,
       radiusM: data.radius_m as number,
       requireLocation: data.require_location as boolean,
+      chunkRadiusM: data.chunk_radius_m as number,
+      minSnrDb: data.min_snr_db as number,
       title: event?.title ?? "NSS activity",
       eventType: event?.event_type ?? "regular",
       hoursCredit: event?.hours_credit ?? 0,
     };
   });
+
 
 
 const checkInSchema = z.object({
