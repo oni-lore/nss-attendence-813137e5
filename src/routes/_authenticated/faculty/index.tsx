@@ -2,16 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Loader2, Square } from "lucide-react";
+import { AudioLines, Loader2, ShieldAlert, Square } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { UltrasonicEmitter } from "@/lib/ultrasonic";
 import { getPosition } from "@/lib/geo";
-import { getSessionCode, startSession } from "@/lib/attendance.functions";
+import {
+  getSessionCode,
+  startSession,
+  updateSessionLocation,
+  updateSessionSettings,
+} from "@/lib/attendance.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
 
 function ManualAdd({ sessionId, markedIds }: { sessionId: string; markedIds: Set<string> }) {
   const queryClient = useQueryClient();
@@ -104,6 +111,8 @@ function FacultySessionsPage() {
   const queryClient = useQueryClient();
   const runStart = useServerFn(startSession);
   const fetchCode = useServerFn(getSessionCode);
+  const pushLocation = useServerFn(updateSessionLocation);
+  const pushSettings = useServerFn(updateSessionSettings);
   const [busy, setBusy] = useState(false);
   const emitterRef = useRef<UltrasonicEmitter | null>(null);
   const [boost, setBoost] = useState(false);
@@ -111,6 +120,7 @@ function FacultySessionsPage() {
 
   const [broadcasting, setBroadcasting] = useState(false);
   const [code, setCode] = useState<string | null>(null);
+  const [zoneMoved, setZoneMoved] = useState<string | null>(null);
 
   const session = useQuery({
     queryKey: ["moderator-active-session"],
@@ -118,7 +128,9 @@ function FacultySessionsPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sessions")
-        .select("id, started_at, beacon, events(title)")
+        .select(
+          "id, started_at, beacon, beacon_marks, beacon_rotate_every, chunk_radius_m, min_snr_db, movement_threshold_m, location_updated_at, events(title)",
+        )
         .is("closed_at", null)
         .order("started_at", { ascending: false })
         .limit(1)
@@ -132,6 +144,58 @@ function FacultySessionsPage() {
   const beacon = session.data?.beacon ?? null;
   const beaconRef = useRef<string | null>(null);
   beaconRef.current = beacon;
+
+  const chunkRadius = session.data?.chunk_radius_m ?? 30;
+  const minSnr = session.data?.min_snr_db ?? 9;
+
+  // Layer 1 heartbeat: the attendance zone follows the faculty phone, and only
+  // re-centres once the faculty has really moved (the server decides).
+  useEffect(() => {
+    if (!sessionId) return;
+    let cancelled = false;
+    const beat = async () => {
+      try {
+        const coords = await getPosition();
+        if (!coords || cancelled) return;
+        const result = await pushLocation({
+          data: {
+            sessionId,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            accuracyM: coords.accuracy ?? null,
+          },
+        });
+        if (!cancelled && result.moved) {
+          setZoneMoved(new Date().toLocaleTimeString());
+        }
+      } catch {
+        /* transient GPS or network hiccup */
+      }
+    };
+    void beat();
+    const t = setInterval(beat, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [sessionId, pushLocation]);
+
+  const flags = useQuery({
+    queryKey: ["session-flags", sessionId],
+    enabled: Boolean(sessionId),
+    refetchInterval: 8000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("attendance_flags")
+        .select("id, reason, details, created_at, student_id, profiles:student_id(full_name, nss_id)")
+        .eq("session_id", sessionId!)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+
 
 
   const roster = useQuery({

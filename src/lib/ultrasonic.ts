@@ -310,11 +310,12 @@ export const REQUIRED_CONFIRMATIONS = 8;
 
 export interface ListenerHandlers {
   /** Fires once one beacon value wins the rolling majority vote. */
-  onBeacon: (beacon: string) => void;
+  onBeacon: (beacon: string, snrDb: number) => void;
   onLevel?: (heardTone: boolean) => void;
   onSignal?: (signal: SignalReading) => void;
   onError?: (message: string) => void;
 }
+
 
 export interface ToneBinReading {
   group: ToneGroup;
@@ -329,9 +330,16 @@ export interface ToneBinReading {
 export interface SignalReading {
   strength: number;
   confidence: number;
+  /**
+   * Tone strength above the live room noise, in dB. This is the proximity
+   * ruler: it falls off with distance from the faculty phone, so the server
+   * uses it to tell "in the room" from "at the desk".
+   */
+  snrDb: number;
   /** Progress towards a confirmed lock, 0..1. */
   frameProgress: number;
   confirmations: number;
+
   requiredConfirmations: number;
   candidate: string | null;
   pilotLocked: boolean;
@@ -519,10 +527,21 @@ export class BeaconDecoder {
     const sortedFloors = [...floorValues].sort((a, b) => a - b);
     const floorDb = sortedFloors[Math.floor(sortedFloors.length / 2)] ?? -120;
     const bestMargin = Math.max(tens.margin, units.margin, pilotMargin);
+    // Proximity ruler: how far the *whole chord* stands above the room right
+    // now. The pilot is always transmitted, so it is the stable reference;
+    // the digit margins confirm it is really our signal and not a stray tone.
+    const chordSnr = Math.min(
+      pilotMargin,
+      Math.max(tens.margin, -Infinity),
+      Math.max(units.margin, -Infinity),
+    );
+    const snrDb = Number.isFinite(chordSnr) ? Math.round(chordSnr * 10) / 10 : 0;
 
     const reading: SignalReading = {
       strength: Math.max(0, Math.min(1, pilotMargin / 15)),
       confidence: Math.max(0, Math.min(1, Math.min(tens.separation, units.separation) / 10)),
+      snrDb,
+
       frameProgress: Math.min(1, confirmations / REQUIRED_CONFIRMATIONS),
       confirmations,
       requiredConfirmations: REQUIRED_CONFIRMATIONS,
@@ -571,6 +590,16 @@ export class UltrasonicListener {
     return this.ctx !== null;
   }
 
+  /**
+   * Forget the current lock and vote history so the next beacon value can be
+   * picked up immediately — used when the server says the beacon just rotated.
+   */
+  resetDecoder() {
+    this.decoder?.reset();
+  }
+
+
+
   async start(): Promise<void> {
     if (this.ctx) return;
     const stream = await openMicrophone();
@@ -594,7 +623,7 @@ export class UltrasonicListener {
       );
       this.handlers.onLevel?.(detected);
       this.handlers.onSignal?.(reading);
-      if (beacon) this.handlers.onBeacon(beacon);
+      if (beacon) this.handlers.onBeacon(beacon, reading.snrDb);
     };
     source.connect(processor);
     processor.connect(sink);
