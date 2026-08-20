@@ -195,11 +195,16 @@ export const updateSessionSettings = createServerFn({ method: "POST" })
     if (!staff) throw new Error("Only faculty can change session settings.");
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const patch: Record<string, number> = {};
-    if (data.chunkRadiusM != null) patch['chunk_radius_m'] = data.chunkRadiusM;
-    if (data.minSnrDb != null) patch['min_snr_db'] = data.minSnrDb;
-    if (data.movementThresholdM != null) patch['movement_threshold_m'] = data.movementThresholdM;
+    const patch: {
+      chunk_radius_m?: number;
+      min_snr_db?: number;
+      movement_threshold_m?: number;
+    } = {};
+    if (data.chunkRadiusM != null) patch.chunk_radius_m = data.chunkRadiusM;
+    if (data.minSnrDb != null) patch.min_snr_db = data.minSnrDb;
+    if (data.movementThresholdM != null) patch.movement_threshold_m = data.movementThresholdM;
     if (Object.keys(patch).length === 0) return { ok: true };
+
 
     const { error } = await supabaseAdmin.from("sessions").update(patch).eq("id", data.sessionId);
     if (error) throw new Error(error.message);
