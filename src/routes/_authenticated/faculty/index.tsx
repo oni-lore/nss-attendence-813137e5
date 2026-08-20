@@ -2,16 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Loader2, Square } from "lucide-react";
+import { AudioLines, Loader2, ShieldAlert, Square } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { UltrasonicEmitter } from "@/lib/ultrasonic";
 import { getPosition } from "@/lib/geo";
-import { getSessionCode, startSession } from "@/lib/attendance.functions";
+import {
+  getSessionCode,
+  startSession,
+  updateSessionLocation,
+  updateSessionSettings,
+} from "@/lib/attendance.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+
 
 function ManualAdd({ sessionId, markedIds }: { sessionId: string; markedIds: Set<string> }) {
   const queryClient = useQueryClient();
