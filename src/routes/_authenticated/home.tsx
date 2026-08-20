@@ -80,20 +80,21 @@ function StudentHome() {
   useEffect(() => stopListening, [stopListening]);
 
   const submit = useCallback(
-    async (value: string, method: "ultrasonic" | "proximity") => {
+    async (value: string, method: "ultrasonic" | "proximity", snrDb: number | null = null) => {
       if (busyRef.current) return;
       busyRef.current = true;
       setStatus("submitting");
       try {
-        // The decoded ultrasonic beacon itself proves close physical proximity.
-        // GPS remains mandatory for the manually entered fallback code only.
-        const coords = method === "proximity" ? await getPosition() : null;
+        // Location is now always required: the server checks the volunteer
+        // against the faculty phone's live chunk, not just the venue.
+        const coords = await getPosition().catch(() => null);
         const result = await submitCheckIn({
           data: {
             code: method === "proximity" ? value : null,
             beacon: method === "ultrasonic" ? value : null,
             latitude: coords?.latitude ?? null,
             longitude: coords?.longitude ?? null,
+            snrDb: method === "ultrasonic" ? snrDb : null,
             method,
             deviceHash: getDeviceHash(),
           },
@@ -104,10 +105,16 @@ function StudentHome() {
           toast.success("You are marked present.");
           void queryClient.invalidateQueries({ queryKey: ["my-attendance"] });
         } else {
+          // The beacon rotates after every few volunteers — drop the stale
+          // lock so the next tone is picked up straight away.
+          listenerRef.current?.resetDecoder();
+          setLock(null);
+          setFrameProgress(0);
           setStatus(listenerRef.current ? "listening" : "idle");
           toast.error(result.reason);
         }
       } catch (error) {
+        listenerRef.current?.resetDecoder();
         setStatus(listenerRef.current ? "listening" : "idle");
         toast.error(error instanceof Error ? error.message : "Check-in failed.");
       } finally {
@@ -121,7 +128,8 @@ function StudentHome() {
     setElapsed(0);
     setStatus("listening");
     const listener = new UltrasonicListener({
-      onBeacon: (beacon) => void submit(beacon, "ultrasonic"),
+      onBeacon: (beacon, snrDb) => void submit(beacon, "ultrasonic", snrDb),
+
       onLevel: setHearing,
       onSignal: (signal) => {
         setSignalStrength((current) => current * 0.72 + signal.strength * 0.28);
