@@ -250,10 +250,20 @@ const checkInSchema = z.object({
   beacon: z.string().regex(/^\d{2}$/).nullable().default(null),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
+  /** Measured tone strength above the room noise, in dB (ultrasonic path). */
+  snrDb: z.number().min(-60).max(120).nullable().default(null),
   method: z.enum(["ultrasonic", "proximity"]),
   deviceHash: z.string().min(6).max(128),
 });
 
+/**
+ * Four independent verification layers, applied in order:
+ *   1. Device binding  — is this the device that belongs to this account?
+ *   2. Faculty chunk   — is the volunteer inside the zone around the faculty phone?
+ *   3. SNR proximity   — is the volunteer close enough to the faculty device itself?
+ *   4. Live beacon     — is the tone they decoded the one being broadcast right now?
+ * Each layer can fail on its own; a failure never marks attendance.
+ */
 export const checkIn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => checkInSchema.parse(input))
@@ -263,7 +273,7 @@ export const checkIn = createServerFn({ method: "POST" })
     const { data: openSessions, error } = await supabaseAdmin
       .from("sessions")
       .select(
-        "id, beacon, latitude, longitude, radius_m, require_location, event_id, session_secrets(secret)",
+        "id, beacon, latitude, longitude, radius_m, require_location, chunk_radius_m, min_snr_db, event_id, session_secrets(secret)",
       )
       .is("closed_at", null);
     if (error) throw new Error(error.message);
@@ -286,7 +296,8 @@ export const checkIn = createServerFn({ method: "POST" })
       if (!match) {
         return {
           ok: false as const,
-          reason: "No live session matches that tone. Move closer and keep listening.",
+          reason:
+            "That tone is no longer the live one — the beacon changes after every few volunteers. Keep listening.",
         };
       }
     } else {
@@ -308,38 +319,101 @@ export const checkIn = createServerFn({ method: "POST" })
       }
     }
 
+    const session = match;
 
+    // ---- Layer 1: device binding -------------------------------------------
+    const { data: deviceOwner } = await supabaseAdmin
+      .from("device_bindings")
+      .select("user_id")
+      .eq("device_hash", data.deviceHash)
+      .maybeSingle();
+
+    if (deviceOwner && deviceOwner.user_id !== context.userId) {
+      await supabaseAdmin.from("attendance_flags").insert({
+        session_id: session.id,
+        student_id: context.userId,
+        conflicting_student_id: deviceOwner.user_id,
+        device_hash: data.deviceHash,
+        reason: "device_shared",
+        details: "This device is already registered to another volunteer's account.",
+      });
+      // Any record already marked from this device in this session is suspect too.
+      await supabaseAdmin
+        .from("attendance")
+        .update({ flagged: true })
+        .eq("session_id", session.id)
+        .eq("device_hash", data.deviceHash);
+      return {
+        ok: false as const,
+        reason:
+          "This phone is registered to another volunteer. The attempt has been flagged for faculty review.",
+      };
+    }
+
+    const { data: ownBinding } = await supabaseAdmin
+      .from("device_bindings")
+      .select("device_hash")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+
+    if (ownBinding && ownBinding.device_hash !== data.deviceHash) {
+      await supabaseAdmin.from("attendance_flags").insert({
+        session_id: session.id,
+        student_id: context.userId,
+        device_hash: data.deviceHash,
+        reason: "device_mismatch",
+        details: "Account used from a device other than its registered one.",
+      });
+      return {
+        ok: false as const,
+        reason:
+          "This is not the device registered to your account. Ask an admin to reset your device.",
+      };
+    }
+
+    // ---- Layer 2: faculty location chunk -----------------------------------
     let distance: number | null = null;
-    if (
-      data.method === "proximity" &&
-      match.require_location &&
-      match.latitude != null &&
-      match.longitude != null
-    ) {
+    const chunkRadius = session.chunk_radius_m ?? session.radius_m;
+    if (session.require_location && session.latitude != null && session.longitude != null) {
       if (data.latitude == null || data.longitude == null) {
         return {
           ok: false as const,
-          reason: "Location is required for this session. Allow location access and try again.",
+          reason: "Location is required. Allow location access and try again.",
         };
       }
       distance = haversineMeters(
-        match.latitude,
-        match.longitude,
+        session.latitude,
+        session.longitude,
         data.latitude,
         data.longitude,
       );
-      if (distance > match.radius_m) {
+      if (distance > chunkRadius) {
         return {
           ok: false as const,
-          reason: `You are about ${Math.round(distance)} m away. You must be within ${match.radius_m} m of the session.`,
+          reason: `You are about ${Math.round(distance)} m away — outside the ${chunkRadius} m attendance zone.`,
         };
       }
     }
 
+    // ---- Layer 3: SNR proximity to the faculty device ----------------------
+    if (data.method === "ultrasonic") {
+      const required = session.min_snr_db ?? 9;
+      if (data.snrDb == null) {
+        return { ok: false as const, reason: "Signal strength could not be measured. Try again." };
+      }
+      if (data.snrDb < required) {
+        return {
+          ok: false as const,
+          reason: `Too far from the faculty phone (signal ${data.snrDb.toFixed(1)} dB, need ${required} dB). Step up to the desk.`,
+        };
+      }
+    }
+
+    // Legacy same-session guard, kept as a cheap second net.
     const { data: sameDevice } = await supabaseAdmin
       .from("attendance")
       .select("id, student_id")
-      .eq("session_id", match.id)
+      .eq("session_id", session.id)
       .eq("device_hash", data.deviceHash)
       .neq("student_id", context.userId)
       .maybeSingle();
@@ -350,17 +424,69 @@ export const checkIn = createServerFn({ method: "POST" })
       };
     }
 
+    // ---- Layer 4: consume the live beacon ----------------------------------
+    // Atomic: re-checks the beacon under a row lock and rotates it once the
+    // configured number of volunteers have been marked with it.
+    if (data.method === "ultrasonic") {
+      const { data: consumed, error: consumeError } = await supabaseAdmin.rpc("consume_beacon", {
+        _session_id: session.id,
+        _beacon: data.beacon!,
+      });
+      if (consumeError) throw new Error(consumeError.message);
+      if (!consumed) {
+        return {
+          ok: false as const,
+          reason: "The beacon just changed. Keep listening for the new tone.",
+        };
+      }
+    }
+
     const { error: insertError } = await supabaseAdmin.from("attendance").upsert(
       {
-        session_id: match.id,
+        session_id: session.id,
         student_id: context.userId,
         method: data.method,
         distance_m: distance,
+        snr_db: data.snrDb,
         device_hash: data.deviceHash,
       },
       { onConflict: "session_id,student_id", ignoreDuplicates: true },
     );
     if (insertError) throw new Error(insertError.message);
 
-    return { ok: true as const, sessionId: match.id as string, distance };
+    // Bind the device to this account the first time it is used successfully.
+    if (!ownBinding) {
+      await supabaseAdmin
+        .from("device_bindings")
+        .upsert(
+          { user_id: context.userId, device_hash: data.deviceHash, last_seen_at: new Date().toISOString() },
+          { onConflict: "user_id" },
+        );
+    } else {
+      await supabaseAdmin
+        .from("device_bindings")
+        .update({ last_seen_at: new Date().toISOString() })
+        .eq("user_id", context.userId);
+    }
+
+    return { ok: true as const, sessionId: session.id as string, distance, snrDb: data.snrDb };
+  });
+
+/** Admin-only: forget a volunteer's registered device so a new phone can bind. */
+export const resetDeviceBinding = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ userId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "admin",
+    });
+    if (!isAdmin) throw new Error("Only an admin can reset a device.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("device_bindings").delete().eq("user_id", data.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
   });
