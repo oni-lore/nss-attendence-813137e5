@@ -330,9 +330,16 @@ export interface ToneBinReading {
 export interface SignalReading {
   strength: number;
   confidence: number;
+  /**
+   * Tone strength above the live room noise, in dB. This is the proximity
+   * ruler: it falls off with distance from the faculty phone, so the server
+   * uses it to tell "in the room" from "at the desk".
+   */
+  snrDb: number;
   /** Progress towards a confirmed lock, 0..1. */
   frameProgress: number;
   confirmations: number;
+
   requiredConfirmations: number;
   candidate: string | null;
   pilotLocked: boolean;
