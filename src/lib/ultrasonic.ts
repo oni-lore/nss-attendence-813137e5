@@ -310,11 +310,12 @@ export const REQUIRED_CONFIRMATIONS = 8;
 
 export interface ListenerHandlers {
   /** Fires once one beacon value wins the rolling majority vote. */
-  onBeacon: (beacon: string) => void;
+  onBeacon: (beacon: string, snrDb: number) => void;
   onLevel?: (heardTone: boolean) => void;
   onSignal?: (signal: SignalReading) => void;
   onError?: (message: string) => void;
 }
+
 
 export interface ToneBinReading {
   group: ToneGroup;
