@@ -527,10 +527,21 @@ export class BeaconDecoder {
     const sortedFloors = [...floorValues].sort((a, b) => a - b);
     const floorDb = sortedFloors[Math.floor(sortedFloors.length / 2)] ?? -120;
     const bestMargin = Math.max(tens.margin, units.margin, pilotMargin);
+    // Proximity ruler: how far the *whole chord* stands above the room right
+    // now. The pilot is always transmitted, so it is the stable reference;
+    // the digit margins confirm it is really our signal and not a stray tone.
+    const chordSnr = Math.min(
+      pilotMargin,
+      Math.max(tens.margin, -Infinity),
+      Math.max(units.margin, -Infinity),
+    );
+    const snrDb = Number.isFinite(chordSnr) ? Math.round(chordSnr * 10) / 10 : 0;
 
     const reading: SignalReading = {
       strength: Math.max(0, Math.min(1, pilotMargin / 15)),
       confidence: Math.max(0, Math.min(1, Math.min(tens.separation, units.separation) / 10)),
+      snrDb,
+
       frameProgress: Math.min(1, confirmations / REQUIRED_CONFIRMATIONS),
       confirmations,
       requiredConfirmations: REQUIRED_CONFIRMATIONS,
