@@ -590,6 +590,16 @@ export class UltrasonicListener {
     return this.ctx !== null;
   }
 
+  /**
+   * Forget the current lock and vote history so the next beacon value can be
+   * picked up immediately — used when the server says the beacon just rotated.
+   */
+  resetDecoder() {
+    this.decoder?.reset();
+  }
+
+
+
   async start(): Promise<void> {
     if (this.ctx) return;
     const stream = await openMicrophone();
