@@ -595,7 +595,7 @@ export class UltrasonicListener {
       );
       this.handlers.onLevel?.(detected);
       this.handlers.onSignal?.(reading);
-      if (beacon) this.handlers.onBeacon(beacon);
+      if (beacon) this.handlers.onBeacon(beacon, reading.snrDb);
     };
     source.connect(processor);
     processor.connect(sink);
