@@ -491,7 +491,38 @@ function FacultySessionsPage() {
         </CardContent>
       </Card>
 
+      {(flags.data ?? []).length > 0 && (
+        <Card className="border-destructive/40">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 font-display text-base">
+              <ShieldAlert className="h-4 w-4 text-destructive" />
+              Blocked attempts ({flags.data?.length})
+            </CardTitle>
+            <CardDescription>
+              Someone tried to mark attendance from a phone that is not theirs.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="divide-y divide-border">
+            {(flags.data ?? []).map((f) => {
+              const profile = f.profiles as unknown as
+                | { full_name: string; nss_id: string }
+                | null;
+              return (
+                <div key={f.id} className="py-2.5">
+                  <p className="font-medium">{profile?.full_name ?? "Unknown volunteer"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {profile?.nss_id ?? "—"} · {f.details ?? f.reason}
+                  </p>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
       <ManualAdd sessionId={sessionId!} markedIds={markedIds} />
+
+
 
       <Card>
         <CardHeader className="pb-2">
