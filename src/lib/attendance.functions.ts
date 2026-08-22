@@ -74,8 +74,9 @@ export const startSession = createServerFn({ method: "POST" })
         event_id: event.id,
         moderator_id: context.userId,
         beacon,
-        latitude: data.latitude,
-        longitude: data.longitude,
+        latitude: hasCoords ? data.latitude : null,
+        longitude: hasCoords ? data.longitude : null,
+        location_accuracy_m: hasCoords ? data.accuracyM : null,
         radius_m: data.radiusM,
         require_location: data.requireLocation && hasCoords,
         chunk_radius_m: data.chunkRadiusM,
@@ -94,7 +95,12 @@ export const startSession = createServerFn({ method: "POST" })
       .insert({ session_id: session.id, secret: newSessionSecret() });
     if (secretError) throw new Error(secretError.message);
 
-    return { sessionId: session.id as string };
+    return {
+      sessionId: session.id as string,
+      /** False when the phone's fix was too rough to anchor the zone. */
+      locationAnchored: hasCoords,
+      accuracyM: data.accuracyM,
+    };
   });
 
 export const getSessionCode = createServerFn({ method: "POST" })
