@@ -252,6 +252,7 @@ export type Database = {
           event_id: string
           id: string
           latitude: number | null
+          location_accuracy_m: number | null
           location_updated_at: string | null
           longitude: number | null
           min_snr_db: number
@@ -272,6 +273,7 @@ export type Database = {
           event_id: string
           id?: string
           latitude?: number | null
+          location_accuracy_m?: number | null
           location_updated_at?: string | null
           longitude?: number | null
           min_snr_db?: number
@@ -292,6 +294,7 @@ export type Database = {
           event_id?: string
           id?: string
           latitude?: number | null
+          location_accuracy_m?: number | null
           location_updated_at?: string | null
           longitude?: number | null
           min_snr_db?: number
