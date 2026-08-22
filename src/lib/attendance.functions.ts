@@ -14,6 +14,8 @@ const startSchema = z.object({
   hoursCredit: z.number().min(0).max(24).default(2),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
+  /** Reported horizontal accuracy of the faculty fix, in metres. */
+  accuracyM: z.number().min(0).max(100_000).nullable().default(null),
   radiusM: z.number().int().min(20).max(5000).default(150),
   requireLocation: z.boolean().default(true),
   /** Radius of the faculty "chunk" — the permitted attendance area. */
