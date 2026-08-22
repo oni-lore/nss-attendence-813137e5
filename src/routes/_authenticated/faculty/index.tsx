@@ -419,6 +419,67 @@ function FacultySessionsPage() {
             </Button>
           </div>
 
+          <div className="space-y-5 rounded-xl border border-border/50 px-4 py-4">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium">Verification strictness</p>
+              <p className="text-xs text-muted-foreground">
+                {zoneMoved ? `Zone re-centred ${zoneMoved}` : "Zone follows your phone"}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <Label>Attendance zone</Label>
+                <span className="text-muted-foreground">{chunkRadius} m around you</span>
+              </div>
+              <Slider
+                value={[chunkRadius]}
+                min={10}
+                max={200}
+                step={5}
+                onValueChange={([v]) => {
+                  queryClient.setQueryData(["moderator-active-session"], (old: unknown) =>
+                    old ? { ...(old as object), chunk_radius_m: v } : old,
+                  );
+                }}
+                onValueCommit={([v]) => {
+                  if (!sessionId || v == null) return;
+                  void pushSettings({ data: { sessionId, chunkRadiusM: v } }).catch(() =>
+                    toast.error("Could not save the zone size."),
+                  );
+                }}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <Label>Desk closeness</Label>
+                <span className="text-muted-foreground">{minSnr} dB signal</span>
+              </div>
+              <Slider
+                value={[minSnr]}
+                min={0}
+                max={30}
+                step={1}
+                onValueChange={([v]) => {
+                  queryClient.setQueryData(["moderator-active-session"], (old: unknown) =>
+                    old ? { ...(old as object), min_snr_db: v } : old,
+                  );
+                }}
+                onValueCommit={([v]) => {
+                  if (!sessionId || v == null) return;
+                  void pushSettings({ data: { sessionId, minSnrDb: v } }).catch(() =>
+                    toast.error("Could not save the closeness setting."),
+                  );
+                }}
+              />
+              <p className="text-xs text-muted-foreground">
+                Higher means the volunteer must stand nearer to your phone. 9 dB is about
+                desk range.
+              </p>
+            </div>
+          </div>
+
 
           <Button variant="destructive" className="w-full" onClick={endSession}>
             End session
