@@ -50,7 +50,11 @@ export const startSession = createServerFn({ method: "POST" })
       .single();
     if (eventError) throw new Error(eventError.message);
 
-    const hasCoords = data.latitude != null && data.longitude != null;
+    // A fix looser than this is a Wi-Fi / IP guess, not GPS. Centring the zone
+    // on one puts the whole session tens of kilometres from the real room.
+    const ZONE_ACCURACY_LIMIT_M = 75;
+    const accurate = data.accuracyM == null || data.accuracyM <= ZONE_ACCURACY_LIMIT_M;
+    const hasCoords = data.latitude != null && data.longitude != null && accurate;
 
     // Pick a 2-digit beacon that no other open session is using.
     const { data: openRows } = await supabaseAdmin
