@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX IF NOT EXISTS device_bindings_user_id_key ON public.device_bindings (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS device_bindings_device_hash_key ON public.device_bindings (device_hash);
