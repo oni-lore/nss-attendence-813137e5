@@ -147,7 +147,9 @@ export const updateSessionLocation = createServerFn({ method: "POST" })
         sessionId: z.string().uuid(),
         latitude: z.number().min(-90).max(90),
         longitude: z.number().min(-180).max(180),
-        accuracyM: z.number().min(0).max(10_000).nullable().default(null),
+        accuracyM: z.number().min(0).max(100_000).nullable().default(null),
+        /** Faculty pressed "re-centre zone here": ignore the movement threshold. */
+        force: z.boolean().default(false),
       })
       .parse(input),
   )
@@ -157,6 +159,12 @@ export const updateSessionLocation = createServerFn({ method: "POST" })
     });
     if (!staff) throw new Error("Only faculty can move the attendance zone.");
 
+    const ZONE_ACCURACY_LIMIT_M = 75;
+    if (data.accuracyM != null && data.accuracyM > ZONE_ACCURACY_LIMIT_M) {
+      // A city-level guess must never become the centre of the zone.
+      return { moved: false, distanceM: null, rejected: "accuracy" as const };
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: session, error } = await supabaseAdmin
       .from("sessions")
@@ -164,15 +172,15 @@ export const updateSessionLocation = createServerFn({ method: "POST" })
       .eq("id", data.sessionId)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    if (!session || session.closed_at) return { moved: false, distanceM: null };
+    if (!session || session.closed_at) return { moved: false, distanceM: null, rejected: null };
 
     const hasCentre = session.latitude != null && session.longitude != null;
     const distance = hasCentre
       ? haversineMeters(session.latitude!, session.longitude!, data.latitude, data.longitude)
       : null;
 
-    if (hasCentre && distance !== null && distance < session.movement_threshold_m) {
-      return { moved: false, distanceM: distance };
+    if (!data.force && hasCentre && distance !== null && distance < session.movement_threshold_m) {
+      return { moved: false, distanceM: distance, rejected: null };
     }
 
     const { error: updateError } = await supabaseAdmin
@@ -180,11 +188,12 @@ export const updateSessionLocation = createServerFn({ method: "POST" })
       .update({
         latitude: data.latitude,
         longitude: data.longitude,
+        location_accuracy_m: data.accuracyM,
         location_updated_at: new Date().toISOString(),
       })
       .eq("id", data.sessionId);
     if (updateError) throw new Error(updateError.message);
-    return { moved: true, distanceM: distance };
+    return { moved: true, distanceM: distance, rejected: null };
   });
 
 /** Faculty can retune the zone size and the desk-closeness threshold mid-session. */
@@ -197,6 +206,7 @@ export const updateSessionSettings = createServerFn({ method: "POST" })
         chunkRadiusM: z.number().int().min(10).max(500).optional(),
         minSnrDb: z.number().min(0).max(40).optional(),
         movementThresholdM: z.number().int().min(5).max(200).optional(),
+        requireLocation: z.boolean().optional(),
       })
       .parse(input),
   )
@@ -211,10 +221,12 @@ export const updateSessionSettings = createServerFn({ method: "POST" })
       chunk_radius_m?: number;
       min_snr_db?: number;
       movement_threshold_m?: number;
+      require_location?: boolean;
     } = {};
     if (data.chunkRadiusM != null) patch.chunk_radius_m = data.chunkRadiusM;
     if (data.minSnrDb != null) patch.min_snr_db = data.minSnrDb;
     if (data.movementThresholdM != null) patch.movement_threshold_m = data.movementThresholdM;
+    if (data.requireLocation != null) patch.require_location = data.requireLocation;
     if (Object.keys(patch).length === 0) return { ok: true };
 
 
