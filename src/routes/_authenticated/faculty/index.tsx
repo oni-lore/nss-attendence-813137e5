@@ -369,7 +369,11 @@ function FacultySessionsPage() {
                 Tone beacon
               </p>
               <p className="font-display text-5xl font-bold tracking-[0.3em]">{beacon ?? "··"}</p>
-              <p className="mt-2 text-xs text-muted-foreground">Sent by sound · new each session</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Rotates after {session.data.beacon_rotate_every ?? 5} volunteers ·{" "}
+                {session.data.beacon_marks ?? 0} so far
+              </p>
+
             </div>
             <div className="glass rounded-2xl p-6 text-center">
               <p className="text-xs uppercase tracking-widest text-muted-foreground">
