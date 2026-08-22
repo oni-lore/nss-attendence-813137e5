@@ -162,7 +162,7 @@ function FacultySessionsPage() {
             sessionId,
             latitude: coords.latitude,
             longitude: coords.longitude,
-            accuracyM: coords.accuracy ?? null,
+            accuracyM: null,
           },
         });
         if (!cancelled && result.moved) {
@@ -369,7 +369,11 @@ function FacultySessionsPage() {
                 Tone beacon
               </p>
               <p className="font-display text-5xl font-bold tracking-[0.3em]">{beacon ?? "··"}</p>
-              <p className="mt-2 text-xs text-muted-foreground">Sent by sound · new each session</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Rotates after {session.data.beacon_rotate_every ?? 5} volunteers ·{" "}
+                {session.data.beacon_marks ?? 0} so far
+              </p>
+
             </div>
             <div className="glass rounded-2xl p-6 text-center">
               <p className="text-xs uppercase tracking-widest text-muted-foreground">
@@ -419,6 +423,67 @@ function FacultySessionsPage() {
             </Button>
           </div>
 
+          <div className="space-y-5 rounded-xl border border-border/50 px-4 py-4">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium">Verification strictness</p>
+              <p className="text-xs text-muted-foreground">
+                {zoneMoved ? `Zone re-centred ${zoneMoved}` : "Zone follows your phone"}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <Label>Attendance zone</Label>
+                <span className="text-muted-foreground">{chunkRadius} m around you</span>
+              </div>
+              <Slider
+                value={[chunkRadius]}
+                min={10}
+                max={200}
+                step={5}
+                onValueChange={([v]) => {
+                  queryClient.setQueryData(["moderator-active-session"], (old: unknown) =>
+                    old ? { ...(old as object), chunk_radius_m: v } : old,
+                  );
+                }}
+                onValueCommit={([v]) => {
+                  if (!sessionId || v == null) return;
+                  void pushSettings({ data: { sessionId, chunkRadiusM: v } }).catch(() =>
+                    toast.error("Could not save the zone size."),
+                  );
+                }}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <Label>Desk closeness</Label>
+                <span className="text-muted-foreground">{minSnr} dB signal</span>
+              </div>
+              <Slider
+                value={[minSnr]}
+                min={0}
+                max={30}
+                step={1}
+                onValueChange={([v]) => {
+                  queryClient.setQueryData(["moderator-active-session"], (old: unknown) =>
+                    old ? { ...(old as object), min_snr_db: v } : old,
+                  );
+                }}
+                onValueCommit={([v]) => {
+                  if (!sessionId || v == null) return;
+                  void pushSettings({ data: { sessionId, minSnrDb: v } }).catch(() =>
+                    toast.error("Could not save the closeness setting."),
+                  );
+                }}
+              />
+              <p className="text-xs text-muted-foreground">
+                Higher means the volunteer must stand nearer to your phone. 9 dB is about
+                desk range.
+              </p>
+            </div>
+          </div>
+
 
           <Button variant="destructive" className="w-full" onClick={endSession}>
             End session
@@ -426,7 +491,38 @@ function FacultySessionsPage() {
         </CardContent>
       </Card>
 
+      {(flags.data ?? []).length > 0 && (
+        <Card className="border-destructive/40">
+          <CardHeader className="pb-2">
+            <CardTitle className="flex items-center gap-2 font-display text-base">
+              <ShieldAlert className="h-4 w-4 text-destructive" />
+              Blocked attempts ({flags.data?.length})
+            </CardTitle>
+            <CardDescription>
+              Someone tried to mark attendance from a phone that is not theirs.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="divide-y divide-border">
+            {(flags.data ?? []).map((f) => {
+              const profile = f.profiles as unknown as
+                | { full_name: string; nss_id: string }
+                | null;
+              return (
+                <div key={f.id} className="py-2.5">
+                  <p className="font-medium">{profile?.full_name ?? "Unknown volunteer"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {profile?.nss_id ?? "—"} · {f.details ?? f.reason}
+                  </p>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
       <ManualAdd sessionId={sessionId!} markedIds={markedIds} />
+
+
 
       <Card>
         <CardHeader className="pb-2">
