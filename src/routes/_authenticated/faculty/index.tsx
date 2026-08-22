@@ -162,7 +162,7 @@ function FacultySessionsPage() {
             sessionId,
             latitude: coords.latitude,
             longitude: coords.longitude,
-            accuracyM: coords.accuracy ?? null,
+            accuracyM: null,
           },
         });
         if (!cancelled && result.moved) {
