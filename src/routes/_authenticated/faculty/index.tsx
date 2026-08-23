@@ -147,9 +147,14 @@ function FacultySessionsPage() {
 
   const chunkRadius = session.data?.chunk_radius_m ?? 30;
   const minSnr = session.data?.min_snr_db ?? 9;
+  const requireLocation = session.data?.require_location ?? true;
+  const zoneAnchored = session.data?.latitude != null && session.data?.longitude != null;
+  const accuracyInfo = describeAccuracy(fixAccuracy);
 
   // Layer 1 heartbeat: the attendance zone follows the faculty phone, and only
-  // re-centres once the faculty has really moved (the server decides).
+  // re-centres once the faculty has really moved (the server decides). A fix
+  // that is too rough to be GPS is rejected server-side instead of dragging the
+  // zone to a Wi-Fi guess kilometres away.
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;
@@ -157,12 +162,13 @@ function FacultySessionsPage() {
       try {
         const coords = await getPosition();
         if (!coords || cancelled) return;
+        setFixAccuracy(coords.accuracy);
         const result = await pushLocation({
           data: {
             sessionId,
             latitude: coords.latitude,
             longitude: coords.longitude,
-            accuracyM: null,
+            accuracyM: coords.accuracy,
           },
         });
         if (!cancelled && result.moved) {
