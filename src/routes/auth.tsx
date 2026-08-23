@@ -154,7 +154,7 @@ function AuthPage() {
               </form>
             </TabsContent>
 
-            <TabsContent value="signup" className="panel-fade">
+            <TabsContent value="signup" className="auth-panel" forceMount>
               <form onSubmit={handleSignUp} className="space-y-3 pt-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="su-name">Full name</Label>
