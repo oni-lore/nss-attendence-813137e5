@@ -15,7 +15,7 @@ function ProfilePage() {
     ["NSS ID", profile?.nss_id],
     ["Roll number", profile?.roll_number],
     ["Department", profile?.department],
-    ["Year", profile?.year_of_study],
+    ["Semester", profile?.year_of_study],
     ["Phone", profile?.phone],
     ["Blood group", profile?.blood_group],
     ["Email", user?.email],
