@@ -146,61 +146,32 @@ function AuthPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="su-dept">Department</Label>
-                    <select
-                      id="su-dept"
-                      name="department"
-                      defaultValue=""
-                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
-                    >
-                      <option value="">Select</option>
-                      {DEPARTMENTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="su-sem">Semester</Label>
-                    <select
-                      id="su-sem"
-                      name="year_of_study"
-                      defaultValue=""
-                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
-                    >
-                      <option value="">Select</option>
-                      {SEMESTERS.map((s) => (
-                        <option key={s} value={s}>
-                          Semester {s}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <FormSelect
+                    id="su-dept"
+                    label="Department"
+                    name="department"
+                    options={DEPARTMENTS}
+                  />
+                  <FormSelect
+                    id="su-sem"
+                    label="Semester"
+                    name="year_of_study"
+                    options={SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))}
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="su-phone">Phone</Label>
                     <Input id="su-phone" name="phone" type="tel" inputMode="tel" />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="su-blood">Blood group</Label>
-                    <select
-                      id="su-blood"
-                      name="blood_group"
-                      defaultValue=""
-                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
-                    >
-                      <option value="">Select</option>
-                      {BLOOD_GROUPS.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <FormSelect
+                    id="su-blood"
+                    label="Blood group"
+                    name="blood_group"
+                    options={BLOOD_GROUPS}
+                  />
                 </div>
+
 
                 <div className="space-y-1.5">
                   <Label htmlFor="su-email">Email</Label>
