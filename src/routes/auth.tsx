@@ -41,7 +41,7 @@ function AuthPage() {
   useEffect(() => {
     const el = panelRef.current;
     if (!el) return;
-    const measure = () => setPanelHeight(el.getBoundingClientRect().height);
+    const measure = () => setPanelHeight(Math.ceil(el.getBoundingClientRect().height) + 6);
     const frame = requestAnimationFrame(measure);
     const observer = new ResizeObserver(measure);
     observer.observe(el);
