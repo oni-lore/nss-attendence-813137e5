@@ -336,3 +336,26 @@
 @utility panel-fade {
   animation: panel-fade 260ms cubic-bezier(0.32, 0.72, 0, 1);
 }
+
+.auth-panel {
+  transition: opacity 550ms cubic-bezier(0.32, 0.72, 0, 1), transform 550ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.auth-panel[data-state="active"] {
+  opacity: 1;
+  transform: translateY(0);
+  position: relative;
+}
+
+.auth-panel[data-state="inactive"] {
+  opacity: 0;
+  transform: translateY(12px);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.auth-height {
+  transition: height 600ms cubic-bezier(0.32, 0.72, 0, 1);
+}
