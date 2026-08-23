@@ -92,6 +92,58 @@ export const createMember = createServerFn({ method: "POST" })
     return { id: created.user.id };
   });
 
+export const updateMember = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        userId: z.string().uuid(),
+        email: z.string().trim().email(),
+        fullName: z.string().trim().min(2).max(100),
+        nssId: z.string().trim().max(40),
+        rollNumber: z.string().trim().max(40),
+        department: z.string().trim().max(80),
+        yearOfStudy: z.number().int().min(1).max(6).nullable(),
+        phone: z.string().trim().max(30),
+        bloodGroup: z.enum(["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]),
+        password: z.string().min(8).max(72).optional().or(z.literal("")),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "admin",
+    });
+    if (!isAdmin) throw new Error("Only the admin can edit members.");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: profileError } = await supabaseAdmin
+      .from("profiles")
+      .update({
+        full_name: data.fullName,
+        nss_id: data.nssId || null,
+        roll_number: data.rollNumber || null,
+        department: data.department || null,
+        year_of_study: data.yearOfStudy,
+        phone: data.phone || null,
+        blood_group: data.bloodGroup || null,
+      })
+      .eq("id", data.userId);
+    if (profileError) throw new Error(profileError.message);
+
+    const authPatch: { email?: string; password?: string } = { email: data.email };
+    if (data.password) authPatch.password = data.password;
+    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(
+      data.userId,
+      authPatch,
+    );
+    if (authError) throw new Error(authError.message);
+
+    return { ok: true };
+  });
+
+
 export const setFacultyRole = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>

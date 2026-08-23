@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, Search, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { Pencil, Plus, Search, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuthUser, useRoles } from "@/hooks/useAuth";
@@ -10,7 +10,9 @@ import {
   deleteMember,
   listMembers,
   setFacultyRole,
+  updateMember,
 } from "@/lib/members.functions";
+import { BLOOD_GROUPS, DEPARTMENTS, SEMESTERS } from "@/lib/member-options";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,6 +65,10 @@ type NewMemberInput = {
   bloodGroup: "" | "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
   faculty: boolean;
 };
+type EditMemberInput = Omit<NewMemberInput, "password" | "faculty"> & {
+  userId: string;
+  password?: string;
+};
 
 function MembersPage() {
   const { user } = useAuthUser();
@@ -73,8 +79,10 @@ function MembersPage() {
   const runCreateMember = useServerFn(createMember);
   const runSetFaculty = useServerFn(setFacultyRole);
   const runDeleteMember = useServerFn(deleteMember);
+  const runUpdateMember = useServerFn(updateMember);
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<Member | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
 
   const members = useQuery({
@@ -113,6 +121,37 @@ function MembersPage() {
     },
     onError: (error: Error) => toast.error(error.message),
   });
+
+  const editMutation = useMutation({
+    mutationFn: (data: EditMemberInput) => runUpdateMember({ data }),
+    onSuccess: () => {
+      toast.success("Member details updated.");
+      setEditTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-members"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  function submitEditMember(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editTarget) return;
+    const form = new FormData(event.currentTarget);
+    const semester = String(form.get("year_of_study") ?? "").trim();
+    const password = String(form.get("password") ?? "").trim();
+    editMutation.mutate({
+      userId: editTarget.id,
+      email: String(form.get("email") ?? ""),
+      fullName: String(form.get("full_name") ?? ""),
+      nssId: String(form.get("nss_id") ?? ""),
+      rollNumber: String(form.get("roll_number") ?? ""),
+      department: String(form.get("department") ?? ""),
+      yearOfStudy: semester ? Number(semester) : null,
+      phone: String(form.get("phone") ?? ""),
+      bloodGroup: String(form.get("blood_group") ?? "") as NewMemberInput["bloodGroup"],
+      ...(password ? { password } : {}),
+    });
+  }
+
 
   if (rolesLoading) return <p className="text-sm text-muted-foreground">Checking access…</p>;
 
@@ -186,28 +225,20 @@ function MembersPage() {
                 <Field label="Full name" name="full_name" required />
                 <Field label="NSS ID" name="nss_id" required />
                 <Field label="Roll number" name="roll_number" />
-                <Field label="Department" name="department" />
-                <Field label="Year" name="year_of_study" type="number" min="1" max="6" />
+                <SelectField label="Department" name="department" options={[...DEPARTMENTS]} />
+                <SelectField
+                  label="Semester"
+                  name="year_of_study"
+                  options={SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))}
+                />
                 <Field label="Phone" name="phone" type="tel" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="member-blood">Blood group</Label>
-                <select
-                  id="member-blood"
-                  name="blood_group"
-                  defaultValue=""
-                  className="h-9 w-full rounded-md border border-input bg-input/40 px-3 text-sm"
-                >
-                  <option value="">Select</option>
-                  {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((group) => (
-                    <option key={group} value={group}>{group}</option>
-                  ))}
-                </select>
+                <SelectField label="Blood group" name="blood_group" options={[...BLOOD_GROUPS]} />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Email" name="email" type="email" required />
                 <Field label="Temporary password" name="password" type="password" minLength={8} required />
               </div>
+
               <label className="flex items-start gap-3 rounded-md border border-border p-3">
                 <input name="faculty" type="checkbox" className="mt-1 h-4 w-4 accent-accent" />
                 <span>
@@ -264,30 +295,43 @@ function MembersPage() {
                     <p className="truncate text-sm text-muted-foreground">{member.email}</p>
                     <p className="text-xs text-muted-foreground">
                       {member.nss_id || "No NSS ID"} · {member.department || "No department"}
-                      {member.year_of_study ? ` · Year ${member.year_of_study}` : ""}
+                      {member.year_of_study ? ` · Semester ${member.year_of_study}` : ""}
                     </p>
                   </div>
                 </div>
-                {!admin && (
-                  <div className="flex gap-2 self-end sm:self-auto">
-                    <Button
-                      size="sm"
-                      variant={faculty ? "outline" : "secondary"}
-                      disabled={facultyMutation.isPending}
-                      onClick={() => facultyMutation.mutate({ userId: member.id, enabled: !faculty })}
-                    >
-                      {faculty ? "Remove faculty" : "Make faculty"}
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="destructive"
-                      aria-label={`Delete ${member.full_name}`}
-                      onClick={() => setDeleteTarget(member)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                )}
+                <div className="flex gap-2 self-end sm:self-auto">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label={`Edit ${member.full_name}`}
+                    onClick={() => setEditTarget(member)}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  {!admin && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant={faculty ? "outline" : "secondary"}
+                        disabled={facultyMutation.isPending}
+                        onClick={() =>
+                          facultyMutation.mutate({ userId: member.id, enabled: !faculty })
+                        }
+                      >
+                        {faculty ? "Remove faculty" : "Make faculty"}
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="destructive"
+                        aria-label={`Delete ${member.full_name}`}
+                        onClick={() => setDeleteTarget(member)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </>
+                  )}
+                </div>
+
               </div>
             );
           })}
@@ -323,20 +367,148 @@ function MembersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={Boolean(editTarget)} onOpenChange={(open) => !open && setEditTarget(null)}>
+        <DialogContent className="glass max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Edit member</DialogTitle>
+            <DialogDescription>
+              Update this volunteer's record. Leave the password blank to keep it unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          {editTarget && (
+            <form key={editTarget.id} onSubmit={submitEditMember} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  idPrefix="edit"
+                  label="Full name"
+                  name="full_name"
+                  required
+                  defaultValue={editTarget.full_name ?? ""}
+                />
+                <Field
+                  idPrefix="edit"
+                  label="NSS ID"
+                  name="nss_id"
+                  defaultValue={editTarget.nss_id ?? ""}
+                />
+                <Field
+                  idPrefix="edit"
+                  label="Roll number"
+                  name="roll_number"
+                  defaultValue={editTarget.roll_number ?? ""}
+                />
+                <SelectField
+                  idPrefix="edit"
+                  label="Department"
+                  name="department"
+                  options={[...DEPARTMENTS]}
+                  defaultValue={editTarget.department ?? ""}
+                />
+                <SelectField
+                  idPrefix="edit"
+                  label="Semester"
+                  name="year_of_study"
+                  options={SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))}
+                  defaultValue={editTarget.year_of_study ? String(editTarget.year_of_study) : ""}
+                />
+                <Field
+                  idPrefix="edit"
+                  label="Phone"
+                  name="phone"
+                  type="tel"
+                  defaultValue={editTarget.phone ?? ""}
+                />
+                <SelectField
+                  idPrefix="edit"
+                  label="Blood group"
+                  name="blood_group"
+                  options={[...BLOOD_GROUPS]}
+                  defaultValue={editTarget.blood_group ?? ""}
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  idPrefix="edit"
+                  label="Email"
+                  name="email"
+                  type="email"
+                  required
+                  defaultValue={editTarget.email}
+                />
+                <Field
+                  idPrefix="edit"
+                  label="New password (optional)"
+                  name="password"
+                  type="password"
+                  minLength={8}
+                />
+              </div>
+              <DialogFooter>
+                <Button type="submit" disabled={editMutation.isPending}>
+                  {editMutation.isPending ? "Saving…" : "Save changes"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
+
   );
 }
 
 function Field({
   label,
   name,
+  idPrefix = "member",
   ...inputProps
-}: { label: string; name: string } & React.ComponentProps<typeof Input>) {
-  const id = `member-${name}`;
+}: { label: string; name: string; idPrefix?: string } & React.ComponentProps<typeof Input>) {
+  const id = `${idPrefix}-${name}`;
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} name={name} {...inputProps} />
+    </div>
+  );
+}
+
+type SelectOption = string | { value: string; label: string };
+
+function SelectField({
+  label,
+  name,
+  options,
+  defaultValue = "",
+  idPrefix = "member",
+}: {
+  label: string;
+  name: string;
+  options: readonly SelectOption[];
+  defaultValue?: string;
+  idPrefix?: string;
+}) {
+  const id = `${idPrefix}-${name}`;
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <select
+        id={id}
+        name={name}
+        defaultValue={defaultValue}
+        className="h-9 w-full rounded-md border border-input bg-input/40 px-3 text-sm"
+      >
+        <option value="">Select</option>
+        {options.map((option) => {
+          const value = typeof option === "string" ? option : option.value;
+          const text = typeof option === "string" ? option : option.label;
+          return (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          );
+        })}
+      </select>
     </div>
   );
 }

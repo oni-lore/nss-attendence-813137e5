@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthUser } from "@/hooks/useAuth";
 import { sensors } from "@/lib/sensors";
+import { BLOOD_GROUPS, DEPARTMENTS, SEMESTERS } from "@/lib/member-options";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -146,11 +148,35 @@ function AuthPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="su-dept">Department</Label>
-                    <Input id="su-dept" name="department" />
+                    <select
+                      id="su-dept"
+                      name="department"
+                      defaultValue=""
+                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
+                    >
+                      <option value="">Select</option>
+                      {DEPARTMENTS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="su-year">Year</Label>
-                    <Input id="su-year" name="year_of_study" type="number" min={1} max={6} />
+                    <Label htmlFor="su-sem">Semester</Label>
+                    <select
+                      id="su-sem"
+                      name="year_of_study"
+                      defaultValue=""
+                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
+                    >
+                      <option value="">Select</option>
+                      {SEMESTERS.map((s) => (
+                        <option key={s} value={s}>
+                          Semester {s}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -167,7 +193,7 @@ function AuthPage() {
                       className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
                     >
                       <option value="">Select</option>
-                      {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => (
+                      {BLOOD_GROUPS.map((g) => (
                         <option key={g} value={g}>
                           {g}
                         </option>
@@ -175,6 +201,7 @@ function AuthPage() {
                     </select>
                   </div>
                 </div>
+
                 <div className="space-y-1.5">
                   <Label htmlFor="su-email">Email</Label>
                   <Input id="su-email" name="email" type="email" required autoComplete="email" />
