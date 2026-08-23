@@ -33,7 +33,7 @@ export function FormSelect({
       {label && <Label htmlFor={fieldId}>{label}</Label>}
       <Select
         name={name}
-        defaultValue={defaultValue || undefined}
+        {...(defaultValue ? { defaultValue } : {})}
         {...(required ? { required: true } : {})}
       >
         <SelectTrigger
