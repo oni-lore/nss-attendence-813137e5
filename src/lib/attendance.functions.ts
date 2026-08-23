@@ -297,7 +297,7 @@ export const checkIn = createServerFn({ method: "POST" })
     const { data: openSessions, error } = await supabaseAdmin
       .from("sessions")
       .select(
-        "id, beacon, latitude, longitude, radius_m, require_location, chunk_radius_m, min_snr_db, event_id, session_secrets(secret)",
+        "id, beacon, latitude, longitude, location_accuracy_m, radius_m, require_location, chunk_radius_m, min_snr_db, event_id, session_secrets(secret)",
       )
       .is("closed_at", null);
     if (error) throw new Error(error.message);
