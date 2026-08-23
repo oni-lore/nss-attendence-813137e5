@@ -29,10 +29,25 @@ function AuthPage() {
   const navigate = useNavigate();
   const { user, ready } = useAuthUser();
   const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState("signin");
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelHeight, setPanelHeight] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     if (ready && user) navigate({ to: "/home", replace: true });
   }, [ready, user, navigate]);
+
+  // Animate the card height between the sign-in and register panels.
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const measure = () => setPanelHeight(el.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [tab]);
+
 
   async function handleSignIn(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
