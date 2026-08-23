@@ -82,7 +82,21 @@ class SensorManager {
     this.wire();
     this.cancelHiddenRelease();
     await this.startLocation();
-    return this.snapshot.location === "on";
+    if (this.snapshot.location === "on") return true;
+    // A slow first GPS fix isn't a denial — trust the browser's own grant state.
+    if (this.watchId !== null && this.snapshot.location === "starting") {
+      try {
+        const status = await navigator.permissions?.query({ name: "geolocation" });
+        if (status?.state === "granted") {
+          this.emit({ location: "on" });
+          return true;
+        }
+      } catch {
+        /* permissions API unavailable */
+      }
+    }
+    return false;
+
   }
 
   disableLocation() {
@@ -144,9 +158,16 @@ class SensorManager {
           done();
         },
         (err) => {
-          this.emit({ location: err.code === err.PERMISSION_DENIED ? "denied" : "starting" });
+          if (err.code === err.PERMISSION_DENIED) {
+            if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
+            this.watchId = null;
+            this.emit({ location: "denied" });
+          } else {
+            this.emit({ location: "starting" });
+          }
           done();
         },
+
         { enableHighAccuracy: true, maximumAge: 15_000, timeout: 20_000 },
       );
       // Never block the UI on a slow first GPS fix.
