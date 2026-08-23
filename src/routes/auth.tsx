@@ -199,6 +199,8 @@ function AuthPage() {
                 </Button>
               </form>
             </TabsContent>
+              </div>
+            </div>
           </Tabs>
         </CardContent>
       </Card>
