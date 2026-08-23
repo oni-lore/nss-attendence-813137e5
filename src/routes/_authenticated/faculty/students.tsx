@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, Search, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { Pencil, Plus, Search, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuthUser, useRoles } from "@/hooks/useAuth";
@@ -10,7 +10,9 @@ import {
   deleteMember,
   listMembers,
   setFacultyRole,
+  updateMember,
 } from "@/lib/members.functions";
+import { BLOOD_GROUPS, DEPARTMENTS, SEMESTERS } from "@/lib/member-options";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
