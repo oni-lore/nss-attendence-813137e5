@@ -42,12 +42,16 @@ export function FormSelect({
         >
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
-        <SelectContent className="glass border-border/60 backdrop-blur-xl">
+        <SelectContent className="glass scrollbar-slim border-border/60 backdrop-blur-xl">
           {options.map((option) => {
             const value = typeof option === "string" ? option : option.value;
             const text = typeof option === "string" ? option : option.label;
             return (
-              <SelectItem key={value} value={value} className="cursor-pointer">
+              <SelectItem
+                key={value}
+                value={value}
+                className="cursor-pointer transition-colors focus:bg-select-highlight focus:text-select-highlight-foreground data-[state=checked]:text-select-highlight-foreground"
+              >
                 {text}
               </SelectItem>
             );
