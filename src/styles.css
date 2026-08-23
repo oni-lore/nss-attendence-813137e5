@@ -336,6 +336,10 @@
 }
 
 @utility panel-fade {
+  /* animation is only applied to the active tab content to avoid keeping the outgoing form in the DOM */
+}
+
+.panel-fade[data-state="active"] {
   animation: panel-fade 500ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
