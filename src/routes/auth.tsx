@@ -127,10 +127,11 @@ function AuthPage() {
             </TabsList>
 
             <div
-              className="overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[height]"
+              className="auth-height overflow-hidden will-change-[height]"
               style={panelHeight === undefined ? undefined : { height: panelHeight }}
             >
-              <div ref={panelRef} className="pb-1">
+              <div ref={panelRef} className="relative pb-1">
+
             <TabsContent value="signin" className="panel-fade">
               <form onSubmit={handleSignIn} className="space-y-4 pt-4">
                 <div className="space-y-1.5">
