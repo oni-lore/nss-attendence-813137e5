@@ -41,7 +41,7 @@ function AuthPage() {
   useEffect(() => {
     const el = panelRef.current;
     if (!el) return;
-    const measure = () => setPanelHeight(el.getBoundingClientRect().height);
+    const measure = () => setPanelHeight(Math.ceil(el.getBoundingClientRect().height) + 6);
     const frame = requestAnimationFrame(measure);
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -130,7 +130,7 @@ function AuthPage() {
               className="overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[height]"
               style={panelHeight === undefined ? undefined : { height: panelHeight }}
             >
-              <div ref={panelRef}>
+              <div ref={panelRef} className="pb-1">
             <TabsContent value="signin" className="panel-fade">
               <form onSubmit={handleSignIn} className="space-y-4 pt-4">
                 <div className="space-y-1.5">
