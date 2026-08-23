@@ -121,6 +121,8 @@
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 16%);
   --ring: oklch(0.65 0.19 32);
+  --select-highlight: oklch(0.7 0.11 198 / 28%);
+  --select-highlight-foreground: oklch(0.92 0.06 198);
   --chart-1: oklch(0.75 0.1 265);
   --chart-2: oklch(0.65 0.19 32);
   --chart-3: oklch(0.68 0.15 155);
