@@ -186,28 +186,20 @@ function MembersPage() {
                 <Field label="Full name" name="full_name" required />
                 <Field label="NSS ID" name="nss_id" required />
                 <Field label="Roll number" name="roll_number" />
-                <Field label="Department" name="department" />
-                <Field label="Year" name="year_of_study" type="number" min="1" max="6" />
+                <SelectField label="Department" name="department" options={[...DEPARTMENTS]} />
+                <SelectField
+                  label="Semester"
+                  name="year_of_study"
+                  options={SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))}
+                />
                 <Field label="Phone" name="phone" type="tel" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="member-blood">Blood group</Label>
-                <select
-                  id="member-blood"
-                  name="blood_group"
-                  defaultValue=""
-                  className="h-9 w-full rounded-md border border-input bg-input/40 px-3 text-sm"
-                >
-                  <option value="">Select</option>
-                  {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((group) => (
-                    <option key={group} value={group}>{group}</option>
-                  ))}
-                </select>
+                <SelectField label="Blood group" name="blood_group" options={[...BLOOD_GROUPS]} />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Email" name="email" type="email" required />
                 <Field label="Temporary password" name="password" type="password" minLength={8} required />
               </div>
+
               <label className="flex items-start gap-3 rounded-md border border-border p-3">
                 <input name="faculty" type="checkbox" className="mt-1 h-4 w-4 accent-accent" />
                 <span>
