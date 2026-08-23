@@ -274,6 +274,8 @@ const checkInSchema = z.object({
   beacon: z.string().regex(/^\d{2}$/).nullable().default(null),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
+  /** Reported horizontal accuracy of the volunteer's fix, in metres. */
+  accuracyM: z.number().min(0).max(100_000).nullable().default(null),
   /** Measured tone strength above the room noise, in dB (ultrasonic path). */
   snrDb: z.number().min(-60).max(120).nullable().default(null),
   method: z.enum(["ultrasonic", "proximity"]),
@@ -297,7 +299,7 @@ export const checkIn = createServerFn({ method: "POST" })
     const { data: openSessions, error } = await supabaseAdmin
       .from("sessions")
       .select(
-        "id, beacon, latitude, longitude, radius_m, require_location, chunk_radius_m, min_snr_db, event_id, session_secrets(secret)",
+        "id, beacon, latitude, longitude, location_accuracy_m, radius_m, require_location, chunk_radius_m, min_snr_db, event_id, session_secrets(secret)",
       )
       .is("closed_at", null);
     if (error) throw new Error(error.message);
@@ -396,6 +398,9 @@ export const checkIn = createServerFn({ method: "POST" })
     }
 
     // ---- Layer 2: faculty location chunk -----------------------------------
+    // The zone is only as sharp as the two GPS fixes behind it, so the radius is
+    // widened by the reported accuracy of both phones (capped, so a rough fix can
+    // never stretch the zone across town).
     let distance: number | null = null;
     const chunkRadius = session.chunk_radius_m ?? session.radius_m;
     if (session.require_location && session.latitude != null && session.longitude != null) {
@@ -411,13 +416,23 @@ export const checkIn = createServerFn({ method: "POST" })
         data.latitude,
         data.longitude,
       );
-      if (distance > chunkRadius) {
+      const slack = Math.min(
+        150,
+        (session.location_accuracy_m ?? 0) + Math.min(data.accuracyM ?? 0, 100),
+      );
+      const allowed = chunkRadius + slack;
+      if (distance > allowed) {
+        const km = distance > 2000 ? ` (${(distance / 1000).toFixed(1)} km)` : "";
         return {
           ok: false as const,
-          reason: `You are about ${Math.round(distance)} m away — outside the ${chunkRadius} m attendance zone.`,
+          reason:
+            distance > 2000
+              ? `Your phone reports a position ${km.trim()} from the session zone. Ask faculty to press "Re-centre zone here" — the zone was probably set from a Wi-Fi guess rather than GPS.`
+              : `You are about ${Math.round(distance)} m away — outside the ${Math.round(allowed)} m attendance zone.`,
         };
       }
     }
+
 
     // ---- Layer 3: SNR proximity to the faculty device ----------------------
     if (data.method === "ultrasonic") {

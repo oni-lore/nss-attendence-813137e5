@@ -94,6 +94,7 @@ function StudentHome() {
             beacon: method === "ultrasonic" ? value : null,
             latitude: coords?.latitude ?? null,
             longitude: coords?.longitude ?? null,
+            accuracyM: coords?.accuracy ?? null,
             snrDb: method === "ultrasonic" ? snrDb : null,
             method,
             deviceHash: getDeviceHash(),

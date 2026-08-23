@@ -6,7 +6,7 @@ import { AudioLines, Loader2, ShieldAlert, Square } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { UltrasonicEmitter } from "@/lib/ultrasonic";
-import { getPosition } from "@/lib/geo";
+import { describeAccuracy, getPosition } from "@/lib/geo";
 import {
   getSessionCode,
   startSession,
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 
@@ -121,6 +122,8 @@ function FacultySessionsPage() {
   const [broadcasting, setBroadcasting] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [zoneMoved, setZoneMoved] = useState<string | null>(null);
+  const [fixAccuracy, setFixAccuracy] = useState<number | null>(null);
+  const [recentring, setRecentring] = useState(false);
 
   const session = useQuery({
     queryKey: ["moderator-active-session"],
@@ -129,7 +132,7 @@ function FacultySessionsPage() {
       const { data, error } = await supabase
         .from("sessions")
         .select(
-          "id, started_at, beacon, beacon_marks, beacon_rotate_every, chunk_radius_m, min_snr_db, movement_threshold_m, location_updated_at, events(title)",
+          "id, started_at, beacon, beacon_marks, beacon_rotate_every, chunk_radius_m, min_snr_db, movement_threshold_m, location_updated_at, latitude, longitude, location_accuracy_m, require_location, events(title)",
         )
         .is("closed_at", null)
         .order("started_at", { ascending: false })
@@ -147,9 +150,14 @@ function FacultySessionsPage() {
 
   const chunkRadius = session.data?.chunk_radius_m ?? 30;
   const minSnr = session.data?.min_snr_db ?? 9;
+  const requireLocation = session.data?.require_location ?? true;
+  const zoneAnchored = session.data?.latitude != null && session.data?.longitude != null;
+  const accuracyInfo = describeAccuracy(fixAccuracy);
 
   // Layer 1 heartbeat: the attendance zone follows the faculty phone, and only
-  // re-centres once the faculty has really moved (the server decides).
+  // re-centres once the faculty has really moved (the server decides). A fix
+  // that is too rough to be GPS is rejected server-side instead of dragging the
+  // zone to a Wi-Fi guess kilometres away.
   useEffect(() => {
     if (!sessionId) return;
     let cancelled = false;
@@ -157,12 +165,13 @@ function FacultySessionsPage() {
       try {
         const coords = await getPosition();
         if (!coords || cancelled) return;
+        setFixAccuracy(coords.accuracy);
         const result = await pushLocation({
           data: {
             sessionId,
             latitude: coords.latitude,
             longitude: coords.longitude,
-            accuracyM: null,
+            accuracyM: coords.accuracy,
           },
         });
         if (!cancelled && result.moved) {
@@ -240,23 +249,68 @@ function FacultySessionsPage() {
 
   useEffect(() => () => emitterRef.current?.stop(), []);
 
+  /** Force the zone centre onto the current fix — the escape hatch when a
+   *  session was opened on a device that only had a Wi-Fi guess. */
+  async function recentreZone() {
+    if (!sessionId) return;
+    setRecentring(true);
+    try {
+      const coords = await getPosition(15_000, true);
+      if (!coords) {
+        toast.error("No location fix available.");
+        return;
+      }
+      setFixAccuracy(coords.accuracy);
+      const result = await pushLocation({
+        data: {
+          sessionId,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracyM: coords.accuracy,
+          force: true,
+        },
+      });
+      if (result.rejected === "accuracy") {
+        toast.error(
+          "This device only has a rough Wi-Fi position, not GPS. Use a phone outdoors, or turn location checking off.",
+        );
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["moderator-active-session"] });
+      setZoneMoved(new Date().toLocaleTimeString());
+      toast.success("Attendance zone re-centred here.");
+    } catch {
+      toast.error("Could not re-centre the zone.");
+    } finally {
+      setRecentring(false);
+    }
+  }
+
   async function handleStart(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     setBusy(true);
     try {
-      const coords = await getPosition();
-      await runStart({
+      const coords = await getPosition(15_000, true);
+      setFixAccuracy(coords?.accuracy ?? null);
+      const started = await runStart({
         data: {
           title: String(form.get("title")),
           eventType: String(form.get("event_type") || "regular"),
           hoursCredit: Number(form.get("hours") || 2),
           latitude: coords?.latitude ?? null,
           longitude: coords?.longitude ?? null,
+          accuracyM: coords?.accuracy ?? null,
         },
       });
       await queryClient.invalidateQueries({ queryKey: ["moderator-active-session"] });
-      toast.success("Session started.");
+      if (!started.locationAnchored) {
+        toast.warning(
+          "Session started without a location zone — this device could not get a real GPS fix. Volunteers are verified by tone, closeness and device instead.",
+        );
+      } else {
+        toast.success("Session started.");
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not start session.");
     } finally {
@@ -430,6 +484,57 @@ function FacultySessionsPage() {
                 {zoneMoved ? `Zone re-centred ${zoneMoved}` : "Zone follows your phone"}
               </p>
             </div>
+
+            <div className="space-y-2 rounded-lg border border-border/50 px-3 py-3">
+              <div className="flex items-center justify-between text-sm">
+                <Label>Location checking</Label>
+                <Switch
+                  checked={requireLocation}
+                  onCheckedChange={(checked) => {
+                    if (!sessionId) return;
+                    queryClient.setQueryData(["moderator-active-session"], (old: unknown) =>
+                      old ? { ...(old as object), require_location: checked } : old,
+                    );
+                    void pushSettings({ data: { sessionId, requireLocation: checked } })
+                      .then(() =>
+                        toast.success(
+                          checked ? "Location checking on." : "Location checking off.",
+                        ),
+                      )
+                      .catch(() => toast.error("Could not change location checking."));
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <p
+                  className={
+                    accuracyInfo.tone === "good"
+                      ? "text-xs text-emerald-500"
+                      : accuracyInfo.tone === "weak"
+                        ? "text-xs text-amber-500"
+                        : "text-xs text-destructive"
+                  }
+                >
+                  {accuracyInfo.label}
+                  {!zoneAnchored && " · no zone set"}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={recentring}
+                  onClick={() => void recentreZone()}
+                >
+                  {recentring ? "Re-centring…" : "Re-centre zone here"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                A laptop or a phone without GPS reports a city-level guess, which would put
+                the zone kilometres away. Those fixes are ignored — re-centre from the phone
+                you carry, or switch location checking off and rely on the tone.
+              </p>
+            </div>
+
 
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
