@@ -484,6 +484,57 @@ function FacultySessionsPage() {
               </p>
             </div>
 
+            <div className="space-y-2 rounded-lg border border-border/50 px-3 py-3">
+              <div className="flex items-center justify-between text-sm">
+                <Label>Location checking</Label>
+                <Switch
+                  checked={requireLocation}
+                  onCheckedChange={(checked) => {
+                    if (!sessionId) return;
+                    queryClient.setQueryData(["moderator-active-session"], (old: unknown) =>
+                      old ? { ...(old as object), require_location: checked } : old,
+                    );
+                    void pushSettings({ data: { sessionId, requireLocation: checked } })
+                      .then(() =>
+                        toast.success(
+                          checked ? "Location checking on." : "Location checking off.",
+                        ),
+                      )
+                      .catch(() => toast.error("Could not change location checking."));
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <p
+                  className={
+                    accuracyInfo.tone === "good"
+                      ? "text-xs text-emerald-500"
+                      : accuracyInfo.tone === "weak"
+                        ? "text-xs text-amber-500"
+                        : "text-xs text-destructive"
+                  }
+                >
+                  {accuracyInfo.label}
+                  {!zoneAnchored && " · no zone set"}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={recentring}
+                  onClick={() => void recentreZone()}
+                >
+                  {recentring ? "Re-centring…" : "Re-centre zone here"}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                A laptop or a phone without GPS reports a city-level guess, which would put
+                the zone kilometres away. Those fixes are ignored — re-centre from the phone
+                you carry, or switch location checking off and rely on the tone.
+              </p>
+            </div>
+
+
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
                 <Label>Attendance zone</Label>
