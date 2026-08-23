@@ -367,7 +367,94 @@ function MembersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={Boolean(editTarget)} onOpenChange={(open) => !open && setEditTarget(null)}>
+        <DialogContent className="glass max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Edit member</DialogTitle>
+            <DialogDescription>
+              Update this volunteer's record. Leave the password blank to keep it unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          {editTarget && (
+            <form key={editTarget.id} onSubmit={submitEditMember} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  idPrefix="edit"
+                  label="Full name"
+                  name="full_name"
+                  required
+                  defaultValue={editTarget.full_name ?? ""}
+                />
+                <Field
+                  idPrefix="edit"
+                  label="NSS ID"
+                  name="nss_id"
+                  defaultValue={editTarget.nss_id ?? ""}
+                />
+                <Field
+                  idPrefix="edit"
+                  label="Roll number"
+                  name="roll_number"
+                  defaultValue={editTarget.roll_number ?? ""}
+                />
+                <SelectField
+                  idPrefix="edit"
+                  label="Department"
+                  name="department"
+                  options={[...DEPARTMENTS]}
+                  defaultValue={editTarget.department ?? ""}
+                />
+                <SelectField
+                  idPrefix="edit"
+                  label="Semester"
+                  name="year_of_study"
+                  options={SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))}
+                  defaultValue={editTarget.year_of_study ? String(editTarget.year_of_study) : ""}
+                />
+                <Field
+                  idPrefix="edit"
+                  label="Phone"
+                  name="phone"
+                  type="tel"
+                  defaultValue={editTarget.phone ?? ""}
+                />
+                <SelectField
+                  idPrefix="edit"
+                  label="Blood group"
+                  name="blood_group"
+                  options={[...BLOOD_GROUPS]}
+                  defaultValue={editTarget.blood_group ?? ""}
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  idPrefix="edit"
+                  label="Email"
+                  name="email"
+                  type="email"
+                  required
+                  defaultValue={editTarget.email}
+                />
+                <Field
+                  idPrefix="edit"
+                  label="New password (optional)"
+                  name="password"
+                  type="password"
+                  minLength={8}
+                />
+              </div>
+              <DialogFooter>
+                <Button type="submit" disabled={editMutation.isPending}>
+                  {editMutation.isPending ? "Saving…" : "Save changes"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
+
   );
 }
 
