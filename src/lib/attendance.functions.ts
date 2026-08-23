@@ -274,6 +274,8 @@ const checkInSchema = z.object({
   beacon: z.string().regex(/^\d{2}$/).nullable().default(null),
   latitude: z.number().min(-90).max(90).nullable(),
   longitude: z.number().min(-180).max(180).nullable(),
+  /** Reported horizontal accuracy of the volunteer's fix, in metres. */
+  accuracyM: z.number().min(0).max(100_000).nullable().default(null),
   /** Measured tone strength above the room noise, in dB (ultrasonic path). */
   snrDb: z.number().min(-60).max(120).nullable().default(null),
   method: z.enum(["ultrasonic", "proximity"]),
