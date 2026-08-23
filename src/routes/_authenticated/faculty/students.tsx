@@ -299,26 +299,39 @@ function MembersPage() {
                     </p>
                   </div>
                 </div>
-                {!admin && (
-                  <div className="flex gap-2 self-end sm:self-auto">
-                    <Button
-                      size="sm"
-                      variant={faculty ? "outline" : "secondary"}
-                      disabled={facultyMutation.isPending}
-                      onClick={() => facultyMutation.mutate({ userId: member.id, enabled: !faculty })}
-                    >
-                      {faculty ? "Remove faculty" : "Make faculty"}
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="destructive"
-                      aria-label={`Delete ${member.full_name}`}
-                      onClick={() => setDeleteTarget(member)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                )}
+                <div className="flex gap-2 self-end sm:self-auto">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label={`Edit ${member.full_name}`}
+                    onClick={() => setEditTarget(member)}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  {!admin && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant={faculty ? "outline" : "secondary"}
+                        disabled={facultyMutation.isPending}
+                        onClick={() =>
+                          facultyMutation.mutate({ userId: member.id, enabled: !faculty })
+                        }
+                      >
+                        {faculty ? "Remove faculty" : "Make faculty"}
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="destructive"
+                        aria-label={`Delete ${member.full_name}`}
+                        onClick={() => setDeleteTarget(member)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </>
+                  )}
+                </div>
+
               </div>
             );
           })}
