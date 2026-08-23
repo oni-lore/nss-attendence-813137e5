@@ -132,7 +132,7 @@ function AuthPage() {
             >
               <div ref={panelRef} className="relative pb-1">
 
-            <TabsContent value="signin" className="auth-panel" forceMount>
+            <TabsContent value="signin" className="panel-fade">
               <form onSubmit={handleSignIn} className="space-y-4 pt-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="si-email">Email</Label>
