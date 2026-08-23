@@ -144,9 +144,16 @@ class SensorManager {
           done();
         },
         (err) => {
-          this.emit({ location: err.code === err.PERMISSION_DENIED ? "denied" : "starting" });
+          if (err.code === err.PERMISSION_DENIED) {
+            if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
+            this.watchId = null;
+            this.emit({ location: "denied" });
+          } else {
+            this.emit({ location: "starting" });
+          }
           done();
         },
+
         { enableHighAccuracy: true, maximumAge: 15_000, timeout: 20_000 },
       );
       // Never block the UI on a slow first GPS fix.
