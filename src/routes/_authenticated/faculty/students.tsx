@@ -119,7 +119,7 @@ function MembersPage() {
   });
 
   const editMutation = useMutation({
-    mutationFn: (data: Parameters<typeof updateMember>[0]["data"]) => runUpdateMember({ data }),
+    mutationFn: (data: EditMemberInput) => runUpdateMember({ data }),
     onSuccess: () => {
       toast.success("Member details updated.");
       setEditTarget(null);
