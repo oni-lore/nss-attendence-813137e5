@@ -295,7 +295,7 @@ function MembersPage() {
                     <p className="truncate text-sm text-muted-foreground">{member.email}</p>
                     <p className="text-xs text-muted-foreground">
                       {member.nss_id || "No NSS ID"} · {member.department || "No department"}
-                      {member.year_of_study ? ` · Year ${member.year_of_study}` : ""}
+                      {member.year_of_study ? ` · Semester ${member.year_of_study}` : ""}
                     </p>
                   </div>
                 </div>
