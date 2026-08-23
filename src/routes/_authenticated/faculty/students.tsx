@@ -65,6 +65,10 @@ type NewMemberInput = {
   bloodGroup: "" | "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-";
   faculty: boolean;
 };
+type EditMemberInput = Omit<NewMemberInput, "password" | "faculty"> & {
+  userId: string;
+  password?: string;
+};
 
 function MembersPage() {
   const { user } = useAuthUser();
