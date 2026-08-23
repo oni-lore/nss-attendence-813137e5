@@ -121,6 +121,8 @@ function FacultySessionsPage() {
   const [broadcasting, setBroadcasting] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [zoneMoved, setZoneMoved] = useState<string | null>(null);
+  const [fixAccuracy, setFixAccuracy] = useState<number | null>(null);
+  const [recentring, setRecentring] = useState(false);
 
   const session = useQuery({
     queryKey: ["moderator-active-session"],
