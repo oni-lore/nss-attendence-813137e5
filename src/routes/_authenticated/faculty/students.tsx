@@ -118,6 +118,37 @@ function MembersPage() {
     onError: (error: Error) => toast.error(error.message),
   });
 
+  const editMutation = useMutation({
+    mutationFn: (data: Parameters<typeof updateMember>[0]["data"]) => runUpdateMember({ data }),
+    onSuccess: () => {
+      toast.success("Member details updated.");
+      setEditTarget(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-members"] });
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  function submitEditMember(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editTarget) return;
+    const form = new FormData(event.currentTarget);
+    const semester = String(form.get("year_of_study") ?? "").trim();
+    const password = String(form.get("password") ?? "").trim();
+    editMutation.mutate({
+      userId: editTarget.id,
+      email: String(form.get("email") ?? ""),
+      fullName: String(form.get("full_name") ?? ""),
+      nssId: String(form.get("nss_id") ?? ""),
+      rollNumber: String(form.get("roll_number") ?? ""),
+      department: String(form.get("department") ?? ""),
+      yearOfStudy: semester ? Number(semester) : null,
+      phone: String(form.get("phone") ?? ""),
+      bloodGroup: String(form.get("blood_group") ?? "") as NewMemberInput["bloodGroup"],
+      ...(password ? { password } : {}),
+    });
+  }
+
+
   if (rolesLoading) return <p className="text-sm text-muted-foreground">Checking access…</p>;
 
   if (!isAdmin) {
