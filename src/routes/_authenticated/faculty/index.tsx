@@ -6,7 +6,7 @@ import { AudioLines, Loader2, ShieldAlert, Square } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { UltrasonicEmitter } from "@/lib/ultrasonic";
-import { getPosition } from "@/lib/geo";
+import { describeAccuracy, getPosition } from "@/lib/geo";
 import {
   getSessionCode,
   startSession,
