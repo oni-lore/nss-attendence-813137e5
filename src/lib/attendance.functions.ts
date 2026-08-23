@@ -396,6 +396,9 @@ export const checkIn = createServerFn({ method: "POST" })
     }
 
     // ---- Layer 2: faculty location chunk -----------------------------------
+    // The zone is only as sharp as the two GPS fixes behind it, so the radius is
+    // widened by the reported accuracy of both phones (capped, so a rough fix can
+    // never stretch the zone across town).
     let distance: number | null = null;
     const chunkRadius = session.chunk_radius_m ?? session.radius_m;
     if (session.require_location && session.latitude != null && session.longitude != null) {
@@ -411,13 +414,23 @@ export const checkIn = createServerFn({ method: "POST" })
         data.latitude,
         data.longitude,
       );
-      if (distance > chunkRadius) {
+      const slack = Math.min(
+        150,
+        (session.location_accuracy_m ?? 0) + Math.min(data.accuracyM ?? 0, 100),
+      );
+      const allowed = chunkRadius + slack;
+      if (distance > allowed) {
+        const km = distance > 2000 ? ` (${(distance / 1000).toFixed(1)} km)` : "";
         return {
           ok: false as const,
-          reason: `You are about ${Math.round(distance)} m away — outside the ${chunkRadius} m attendance zone.`,
+          reason:
+            distance > 2000
+              ? `Your phone reports a position ${km.trim()} from the session zone. Ask faculty to press "Re-centre zone here" — the zone was probably set from a Wi-Fi guess rather than GPS.`
+              : `You are about ${Math.round(distance)} m away — outside the ${Math.round(allowed)} m attendance zone.`,
         };
       }
     }
+
 
     // ---- Layer 3: SNR proximity to the faculty device ----------------------
     if (data.method === "ultrasonic") {
