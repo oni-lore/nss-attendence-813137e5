@@ -248,23 +248,68 @@ function FacultySessionsPage() {
 
   useEffect(() => () => emitterRef.current?.stop(), []);
 
+  /** Force the zone centre onto the current fix — the escape hatch when a
+   *  session was opened on a device that only had a Wi-Fi guess. */
+  async function recentreZone() {
+    if (!sessionId) return;
+    setRecentring(true);
+    try {
+      const coords = await getPosition(15_000, true);
+      if (!coords) {
+        toast.error("No location fix available.");
+        return;
+      }
+      setFixAccuracy(coords.accuracy);
+      const result = await pushLocation({
+        data: {
+          sessionId,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracyM: coords.accuracy,
+          force: true,
+        },
+      });
+      if (result.rejected === "accuracy") {
+        toast.error(
+          "This device only has a rough Wi-Fi position, not GPS. Use a phone outdoors, or turn location checking off.",
+        );
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["moderator-active-session"] });
+      setZoneMoved(new Date().toLocaleTimeString());
+      toast.success("Attendance zone re-centred here.");
+    } catch {
+      toast.error("Could not re-centre the zone.");
+    } finally {
+      setRecentring(false);
+    }
+  }
+
   async function handleStart(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     setBusy(true);
     try {
-      const coords = await getPosition();
-      await runStart({
+      const coords = await getPosition(15_000, true);
+      setFixAccuracy(coords?.accuracy ?? null);
+      const started = await runStart({
         data: {
           title: String(form.get("title")),
           eventType: String(form.get("event_type") || "regular"),
           hoursCredit: Number(form.get("hours") || 2),
           latitude: coords?.latitude ?? null,
           longitude: coords?.longitude ?? null,
+          accuracyM: coords?.accuracy ?? null,
         },
       });
       await queryClient.invalidateQueries({ queryKey: ["moderator-active-session"] });
-      toast.success("Session started.");
+      if (!started.locationAnchored) {
+        toast.warning(
+          "Session started without a location zone — this device could not get a real GPS fix. Volunteers are verified by tone, closeness and device instead.",
+        );
+      } else {
+        toast.success("Session started.");
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not start session.");
     } finally {
