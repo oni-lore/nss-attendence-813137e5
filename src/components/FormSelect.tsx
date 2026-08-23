@@ -31,7 +31,11 @@ export function FormSelect({
   return (
     <div className="space-y-1.5">
       {label && <Label htmlFor={fieldId}>{label}</Label>}
-      <Select name={name} defaultValue={defaultValue || undefined} required={required}>
+      <Select
+        name={name}
+        defaultValue={defaultValue || undefined}
+        {...(required ? { required: true } : {})}
+      >
         <SelectTrigger
           id={fieldId}
           className="h-9 w-full rounded-md border-input bg-input/40 backdrop-blur transition-colors hover:bg-input/60 focus:ring-2 focus:ring-ring/60"
