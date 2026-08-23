@@ -64,6 +64,36 @@ class SensorManager {
     if (this.refs === 0) this.stopAll();
   }
 
+  /** Manual per-sensor toggles used by the header buttons. */
+  async enableMic(): Promise<boolean> {
+    this.wire();
+    this.cancelHiddenRelease();
+    await this.startMic();
+    return this.snapshot.mic === "on";
+  }
+
+  disableMic() {
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.emit({ mic: "idle" });
+  }
+
+  async enableLocation(): Promise<boolean> {
+    this.wire();
+    this.cancelHiddenRelease();
+    await this.startLocation();
+    return this.snapshot.location === "on";
+  }
+
+  disableLocation() {
+    if (this.watchId !== null && typeof navigator !== "undefined") {
+      navigator.geolocation.clearWatch(this.watchId);
+    }
+    this.watchId = null;
+    this.emit({ location: "idle", coords: null });
+  }
+
+
   private async startMic() {
     if (this.stream) return;
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
