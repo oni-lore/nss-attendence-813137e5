@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthUser } from "@/hooks/useAuth";
 import { sensors } from "@/lib/sensors";
 import { BLOOD_GROUPS, DEPARTMENTS, SEMESTERS } from "@/lib/member-options";
+import { FormSelect } from "@/components/FormSelect";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,10 +29,25 @@ function AuthPage() {
   const navigate = useNavigate();
   const { user, ready } = useAuthUser();
   const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState("signin");
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelHeight, setPanelHeight] = useState<number | undefined>(undefined);
 
   useEffect(() => {
     if (ready && user) navigate({ to: "/home", replace: true });
   }, [ready, user, navigate]);
+
+  // Animate the card height between the sign-in and register panels.
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const measure = () => setPanelHeight(el.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [tab]);
+
 
   async function handleSignIn(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -101,13 +117,18 @@ function AuthPage() {
           <CardDescription>Sign in with your volunteer account.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="signin">
+          <Tabs value={tab} onValueChange={setTab}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="signin">Sign in</TabsTrigger>
               <TabsTrigger value="signup">Register</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="signin">
+            <div
+              className="overflow-hidden transition-[height] duration-300 ease-out"
+              style={panelHeight === undefined ? undefined : { height: panelHeight }}
+            >
+              <div ref={panelRef}>
+            <TabsContent value="signin" className="animate-fade-in">
               <form onSubmit={handleSignIn} className="space-y-4 pt-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="si-email">Email</Label>
@@ -129,7 +150,7 @@ function AuthPage() {
               </form>
             </TabsContent>
 
-            <TabsContent value="signup">
+            <TabsContent value="signup" className="animate-fade-in">
               <form onSubmit={handleSignUp} className="space-y-3 pt-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="su-name">Full name</Label>
@@ -146,61 +167,32 @@ function AuthPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="su-dept">Department</Label>
-                    <select
-                      id="su-dept"
-                      name="department"
-                      defaultValue=""
-                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
-                    >
-                      <option value="">Select</option>
-                      {DEPARTMENTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="su-sem">Semester</Label>
-                    <select
-                      id="su-sem"
-                      name="year_of_study"
-                      defaultValue=""
-                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
-                    >
-                      <option value="">Select</option>
-                      {SEMESTERS.map((s) => (
-                        <option key={s} value={s}>
-                          Semester {s}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <FormSelect
+                    id="su-dept"
+                    label="Department"
+                    name="department"
+                    options={DEPARTMENTS}
+                  />
+                  <FormSelect
+                    id="su-sem"
+                    label="Semester"
+                    name="year_of_study"
+                    options={SEMESTERS.map((s) => ({ value: String(s), label: `Semester ${s}` }))}
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="su-phone">Phone</Label>
                     <Input id="su-phone" name="phone" type="tel" inputMode="tel" />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="su-blood">Blood group</Label>
-                    <select
-                      id="su-blood"
-                      name="blood_group"
-                      defaultValue=""
-                      className="h-9 w-full rounded-md border border-input bg-input/40 backdrop-blur px-3 text-sm"
-                    >
-                      <option value="">Select</option>
-                      {BLOOD_GROUPS.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <FormSelect
+                    id="su-blood"
+                    label="Blood group"
+                    name="blood_group"
+                    options={BLOOD_GROUPS}
+                  />
                 </div>
+
 
                 <div className="space-y-1.5">
                   <Label htmlFor="su-email">Email</Label>
@@ -222,6 +214,8 @@ function AuthPage() {
                 </Button>
               </form>
             </TabsContent>
+              </div>
+            </div>
           </Tabs>
         </CardContent>
       </Card>

@@ -13,6 +13,7 @@ import {
   updateMember,
 } from "@/lib/members.functions";
 import { BLOOD_GROUPS, DEPARTMENTS, SEMESTERS } from "@/lib/member-options";
+import { FormSelect, type FormSelectOption } from "@/components/FormSelect";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -473,8 +474,6 @@ function Field({
   );
 }
 
-type SelectOption = string | { value: string; label: string };
-
 function SelectField({
   label,
   name,
@@ -484,31 +483,18 @@ function SelectField({
 }: {
   label: string;
   name: string;
-  options: readonly SelectOption[];
+  options: readonly FormSelectOption[];
   defaultValue?: string;
   idPrefix?: string;
 }) {
-  const id = `${idPrefix}-${name}`;
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <select
-        id={id}
-        name={name}
-        defaultValue={defaultValue}
-        className="h-9 w-full rounded-md border border-input bg-input/40 px-3 text-sm"
-      >
-        <option value="">Select</option>
-        {options.map((option) => {
-          const value = typeof option === "string" ? option : option.value;
-          const text = typeof option === "string" ? option : option.label;
-          return (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          );
-        })}
-      </select>
-    </div>
+    <FormSelect
+      id={`${idPrefix}-${name}`}
+      label={label}
+      name={name}
+      options={options}
+      defaultValue={defaultValue}
+    />
   );
 }
+
