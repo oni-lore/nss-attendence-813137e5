@@ -102,13 +102,18 @@ function AuthPage() {
           <CardDescription>Sign in with your volunteer account.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="signin">
+          <Tabs value={tab} onValueChange={setTab}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="signin">Sign in</TabsTrigger>
               <TabsTrigger value="signup">Register</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="signin">
+            <div
+              className="overflow-hidden transition-[height] duration-300 ease-out"
+              style={panelHeight === undefined ? undefined : { height: panelHeight }}
+            >
+              <div ref={panelRef}>
+            <TabsContent value="signin" className="animate-fade-in">
               <form onSubmit={handleSignIn} className="space-y-4 pt-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="si-email">Email</Label>
