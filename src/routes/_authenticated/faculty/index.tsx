@@ -129,7 +129,7 @@ function FacultySessionsPage() {
       const { data, error } = await supabase
         .from("sessions")
         .select(
-          "id, started_at, beacon, beacon_marks, beacon_rotate_every, chunk_radius_m, min_snr_db, movement_threshold_m, location_updated_at, events(title)",
+          "id, started_at, beacon, beacon_marks, beacon_rotate_every, chunk_radius_m, min_snr_db, movement_threshold_m, location_updated_at, latitude, longitude, location_accuracy_m, require_location, events(title)",
         )
         .is("closed_at", null)
         .order("started_at", { ascending: false })
