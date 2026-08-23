@@ -13,6 +13,7 @@ import {
   updateMember,
 } from "@/lib/members.functions";
 import { BLOOD_GROUPS, DEPARTMENTS, SEMESTERS } from "@/lib/member-options";
+import { FormSelect, type FormSelectOption } from "@/components/FormSelect";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
