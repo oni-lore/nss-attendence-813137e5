@@ -276,10 +276,33 @@
     background-color: oklch(0.13 0.045 30);
   }
 
+  html {
+    /* Reserve the scrollbar gutter so content never shifts when a page
+       becomes scrollable (e.g. sign in -> register). */
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: oklch(1 0 0 / 10%) transparent;
+  }
+
+  html::-webkit-scrollbar {
+    width: 6px;
+  }
+  html::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  html::-webkit-scrollbar-thumb {
+    background-color: oklch(1 0 0 / 10%);
+    border-radius: 9999px;
+  }
+  html:hover::-webkit-scrollbar-thumb {
+    background-color: oklch(1 0 0 / 20%);
+  }
+
   body {
     background-color: transparent;
   }
 }
+
 
 @utility scrollbar-slim {
   scrollbar-width: thin;
