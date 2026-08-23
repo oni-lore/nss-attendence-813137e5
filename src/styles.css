@@ -41,6 +41,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-select-highlight: var(--select-highlight);
+  --color-select-highlight-foreground: var(--select-highlight-foreground);
   --color-ring-offset-background: var(--background);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -80,6 +82,8 @@
   --border: oklch(1 0 0 / 16%);
   --input: oklch(1 0 0 / 18%);
   --ring: oklch(0.75 0.17 55);
+  --select-highlight: oklch(0.72 0.11 198 / 26%);
+  --select-highlight-foreground: oklch(0.93 0.06 198);
   --chart-1: oklch(0.7 0.19 42);
   --chart-2: oklch(0.8 0.15 65);
   --chart-3: oklch(0.7 0.15 155);
@@ -117,6 +121,8 @@
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 16%);
   --ring: oklch(0.65 0.19 32);
+  --select-highlight: oklch(0.7 0.11 198 / 28%);
+  --select-highlight-foreground: oklch(0.92 0.06 198);
   --chart-1: oklch(0.75 0.1 265);
   --chart-2: oklch(0.65 0.19 32);
   --chart-3: oklch(0.68 0.15 155);
@@ -273,4 +279,37 @@
   body {
     background-color: transparent;
   }
+}
+
+@utility scrollbar-slim {
+  scrollbar-width: thin;
+  scrollbar-color: oklch(1 0 0 / 12%) transparent;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: oklch(1 0 0 / 12%);
+    border-radius: 9999px;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: oklch(1 0 0 / 22%);
+  }
+}
+
+@keyframes panel-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@utility panel-fade {
+  animation: panel-fade 260ms cubic-bezier(0.32, 0.72, 0, 1);
 }

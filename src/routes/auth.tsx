@@ -41,11 +41,14 @@ function AuthPage() {
   useEffect(() => {
     const el = panelRef.current;
     if (!el) return;
-    const measure = () => setPanelHeight(el.offsetHeight);
-    measure();
+    const measure = () => setPanelHeight(el.getBoundingClientRect().height);
+    const frame = requestAnimationFrame(measure);
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, [tab]);
 
 
@@ -124,11 +127,11 @@ function AuthPage() {
             </TabsList>
 
             <div
-              className="overflow-hidden transition-[height] duration-300 ease-out"
+              className="overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[height]"
               style={panelHeight === undefined ? undefined : { height: panelHeight }}
             >
               <div ref={panelRef}>
-            <TabsContent value="signin" className="animate-fade-in">
+            <TabsContent value="signin" className="panel-fade">
               <form onSubmit={handleSignIn} className="space-y-4 pt-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="si-email">Email</Label>
@@ -150,7 +153,7 @@ function AuthPage() {
               </form>
             </TabsContent>
 
-            <TabsContent value="signup" className="animate-fade-in">
+            <TabsContent value="signup" className="panel-fade">
               <form onSubmit={handleSignUp} className="space-y-3 pt-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="su-name">Full name</Label>
