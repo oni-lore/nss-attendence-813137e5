@@ -336,7 +336,7 @@
 }
 
 @utility panel-fade {
-  /* animation is only applied to the active tab content to avoid keeping the outgoing form in the DOM */
+  will-change: opacity, transform;
 }
 
 .panel-fade[data-state="active"] {
