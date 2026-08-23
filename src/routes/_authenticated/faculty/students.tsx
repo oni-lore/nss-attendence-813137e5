@@ -75,8 +75,10 @@ function MembersPage() {
   const runCreateMember = useServerFn(createMember);
   const runSetFaculty = useServerFn(setFacultyRole);
   const runDeleteMember = useServerFn(deleteMember);
+  const runUpdateMember = useServerFn(updateMember);
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<Member | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
 
   const members = useQuery({
