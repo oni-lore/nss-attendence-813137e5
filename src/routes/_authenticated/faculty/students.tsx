@@ -81,6 +81,7 @@ function MembersPage() {
   const runSetFaculty = useServerFn(setFacultyRole);
   const runDeleteMember = useServerFn(deleteMember);
   const runUpdateMember = useServerFn(updateMember);
+  const runResetDevice = useServerFn(resetDeviceBinding);
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Member | null>(null);
