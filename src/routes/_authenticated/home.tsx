@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AudioLines, CheckCircle2, Loader2, Radar } from "lucide-react";
+import { AudioLines, CheckCircle2, Loader2, MapPin, Radar } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceHash, useAuthUser } from "@/hooks/useAuth";
@@ -58,7 +58,7 @@ function StudentHome() {
       if (!sessionId || !user?.id) return null;
       const { data, error } = await supabase
         .from("attendance")
-        .select("id, method, marked_at")
+        .select("id, method, marked_at, distance_m")
         .eq("session_id", sessionId)
         .eq("student_id", user.id)
         .maybeSingle();
@@ -219,6 +219,14 @@ function StudentHome() {
             <p className="font-display text-2xl font-semibold">You are marked present</p>
             <p className="text-sm text-muted-foreground">
               Recorded {myRecord.data?.method === "ultrasonic" ? "by tone" : "by proximity code"}.
+            </p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <MapPin className="h-3.5 w-3.5" />
+              {myRecord.data?.distance_m != null
+                ? `Location verified · about ${Math.round(myRecord.data.distance_m)} m from the faculty phone`
+                : activeSession.data?.requireLocation
+                  ? "Location check pending"
+                  : "Location check not required for this session"}
             </p>
           </CardContent>
         </Card>
