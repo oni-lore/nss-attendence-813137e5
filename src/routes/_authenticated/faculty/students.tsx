@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Pencil, Plus, Search, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { Pencil, Plus, Search, ShieldCheck, Smartphone, Trash2, UserRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuthUser, useRoles } from "@/hooks/useAuth";
