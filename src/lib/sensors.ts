@@ -27,6 +27,7 @@ class SensorManager {
   private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
   private wired = false;
   private refs = 0;
+  private locationStartPromise: Promise<void> | null = null;
   private snapshot: SensorsSnapshot = { mic: "idle", location: "idle", coords: null };
 
   get current() {
