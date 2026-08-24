@@ -123,6 +123,12 @@ function MembersPage() {
     onError: (error: Error) => toast.error(error.message),
   });
 
+  const resetDeviceMutation = useMutation({
+    mutationFn: (userId: string) => runResetDevice({ data: { userId } }),
+    onSuccess: () => toast.success("Device registration cleared — this member can bind a new phone."),
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const editMutation = useMutation({
     mutationFn: (data: EditMemberInput) => runUpdateMember({ data }),
     onSuccess: () => {
