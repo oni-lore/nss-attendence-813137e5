@@ -309,6 +309,18 @@ function MembersPage() {
                   >
                     <Pencil className="h-4 w-4" />
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      resetDeviceMutation.isPending && resetDeviceMutation.variables === member.id
+                    }
+                    title="Forget this member's registered phone so they can bind a new one"
+                    onClick={() => resetDeviceMutation.mutate(member.id)}
+                  >
+                    <Smartphone className="mr-1.5 h-4 w-4" />
+                    Reset device
+                  </Button>
                   {!admin && (
                     <>
                       <Button
