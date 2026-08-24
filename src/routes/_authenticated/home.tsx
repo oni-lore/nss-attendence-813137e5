@@ -58,7 +58,7 @@ function StudentHome() {
       if (!sessionId || !user?.id) return null;
       const { data, error } = await supabase
         .from("attendance")
-        .select("id, method, marked_at")
+        .select("id, method, marked_at, distance_m")
         .eq("session_id", sessionId)
         .eq("student_id", user.id)
         .maybeSingle();
