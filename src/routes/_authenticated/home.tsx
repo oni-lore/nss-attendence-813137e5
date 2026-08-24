@@ -220,6 +220,14 @@ function StudentHome() {
             <p className="text-sm text-muted-foreground">
               Recorded {myRecord.data?.method === "ultrasonic" ? "by tone" : "by proximity code"}.
             </p>
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <MapPin className="h-3.5 w-3.5" />
+              {myRecord.data?.distance_m != null
+                ? `Location verified · about ${Math.round(myRecord.data.distance_m)} m from the faculty phone`
+                : activeSession.data?.requireLocation
+                  ? "Location check pending"
+                  : "Location check not required for this session"}
+            </p>
           </CardContent>
         </Card>
       ) : (
