@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Pencil, Plus, Search, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { Pencil, Plus, Search, ShieldCheck, Smartphone, Trash2, UserRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAuthUser, useRoles } from "@/hooks/useAuth";
@@ -12,6 +12,7 @@ import {
   setFacultyRole,
   updateMember,
 } from "@/lib/members.functions";
+import { resetDeviceBinding } from "@/lib/attendance.functions";
 import { BLOOD_GROUPS, DEPARTMENTS, SEMESTERS } from "@/lib/member-options";
 import { FormSelect, type FormSelectOption } from "@/components/FormSelect";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,7 @@ function MembersPage() {
   const runSetFaculty = useServerFn(setFacultyRole);
   const runDeleteMember = useServerFn(deleteMember);
   const runUpdateMember = useServerFn(updateMember);
+  const runResetDevice = useServerFn(resetDeviceBinding);
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Member | null>(null);
@@ -120,6 +122,12 @@ function MembersPage() {
       setDeleteTarget(null);
       void queryClient.invalidateQueries({ queryKey: ["admin-members"] });
     },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  const resetDeviceMutation = useMutation({
+    mutationFn: (userId: string) => runResetDevice({ data: { userId } }),
+    onSuccess: () => toast.success("Device registration cleared — this member can bind a new phone."),
     onError: (error: Error) => toast.error(error.message),
   });
 
@@ -308,6 +316,18 @@ function MembersPage() {
                     onClick={() => setEditTarget(member)}
                   >
                     <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      resetDeviceMutation.isPending && resetDeviceMutation.variables === member.id
+                    }
+                    title="Forget this member's registered phone so they can bind a new one"
+                    onClick={() => resetDeviceMutation.mutate(member.id)}
+                  >
+                    <Smartphone className="mr-1.5 h-4 w-4" />
+                    Reset device
                   </Button>
                   {!admin && (
                     <>
