@@ -12,6 +12,7 @@ import {
   setFacultyRole,
   updateMember,
 } from "@/lib/members.functions";
+import { resetDeviceBinding } from "@/lib/attendance.functions";
 import { BLOOD_GROUPS, DEPARTMENTS, SEMESTERS } from "@/lib/member-options";
 import { FormSelect, type FormSelectOption } from "@/components/FormSelect";
 import { Button } from "@/components/ui/button";
