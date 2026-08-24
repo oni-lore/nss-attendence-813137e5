@@ -76,7 +76,13 @@ export function useIsStaff(userId: string | undefined) {
 
 /** Stable per-browser identifier, used to stop one phone marking many people. */
 export function getDeviceHash(): string {
-  const key = "nss-device-id";
+  // Bumping this key resets every browser's device identity on next visit.
+  const key = "nss-device-id-v2";
+  try {
+    localStorage.removeItem("nss-device-id");
+  } catch {
+    /* ignore */
+  }
   let value = localStorage.getItem(key);
   if (!value) {
     value = crypto.randomUUID();
