@@ -41,7 +41,8 @@ function ReportsPage() {
           "id, marked_at, method, distance_m, profiles!attendance_student_id_profiles_fkey(full_name, nss_id, department)",
         )
         .eq("session_id", openId!)
-        .order("marked_at");
+        // Newest check-in on top, older ones pushed down — a stack.
+        .order("marked_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
