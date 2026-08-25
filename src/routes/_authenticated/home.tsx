@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceHash, useAuthUser } from "@/hooks/useAuth";
 import { UltrasonicListener, type SignalReading } from "@/lib/ultrasonic";
-import { sensors } from "@/lib/sensors";
 import { getPosition } from "@/lib/geo";
 import { checkIn, getActiveSession } from "@/lib/attendance.functions";
 import { MicDiagnostics } from "@/components/MicDiagnostics";
@@ -129,8 +128,6 @@ function StudentHome() {
   async function startListening() {
     setElapsed(0);
     setStatus("listening");
-    // Trigger the location permission popup inside the user gesture, before decoding starts.
-    void sensors.enableLocation();
     const listener = new UltrasonicListener({
       onBeacon: (beacon, snrDb) => void submit(beacon, "ultrasonic", snrDb),
 

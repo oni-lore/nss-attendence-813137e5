@@ -27,7 +27,6 @@ class SensorManager {
   private hiddenTimer: ReturnType<typeof setTimeout> | null = null;
   private wired = false;
   private refs = 0;
-  private locationStartPromise: Promise<void> | null = null;
   private snapshot: SensorsSnapshot = { mic: "idle", location: "idle", coords: null };
 
   get current() {
@@ -82,10 +81,22 @@ class SensorManager {
   async enableLocation(): Promise<boolean> {
     this.wire();
     this.cancelHiddenRelease();
-    if (this.watchId !== null && this.snapshot.location === "on") return true;
-    this.emit({ location: "starting" });
     await this.startLocation();
-    return this.snapshot.location !== "denied" && this.snapshot.location !== "unsupported";
+    if (this.snapshot.location === "on") return true;
+    // A slow first GPS fix isn't a denial — trust the browser's own grant state.
+    if (this.watchId !== null && this.snapshot.location === "starting") {
+      try {
+        const status = await navigator.permissions?.query({ name: "geolocation" });
+        if (status?.state === "granted") {
+          this.emit({ location: "on" });
+          return true;
+        }
+      } catch {
+        /* permissions API unavailable */
+      }
+    }
+    return false;
+
   }
 
   disableLocation() {
@@ -120,79 +131,7 @@ class SensorManager {
     }
   }
 
-  private async queryLocationPermission(): Promise<PermissionState | null> {
-    if (typeof navigator === "undefined" || !navigator.permissions?.query) return null;
-    try {
-      const status = await navigator.permissions.query({ name: "geolocation" });
-      return status.state;
-    } catch {
-      return null;
-    }
-  }
-
-  /** Explicitly ask the browser for the geolocation permission. Resolves true when the user grants it, false when it is denied or unsupported. */
-  private async requestLocationPermission(): Promise<boolean> {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      this.emit({ location: "unsupported" });
-      return false;
-    }
-    const state = await this.queryLocationPermission();
-    if (state === "granted") return true;
-    if (state === "denied") {
-      this.emit({ location: "denied" });
-      return false;
-    }
-    // "prompt" or unknown: trigger the browser's native permission popup.
-    this.emit({ location: "starting" });
-    const granted = await new Promise<boolean>((resolve) => {
-      let settled = false;
-      const done = (value: boolean) => {
-        if (settled) return;
-        settled = true;
-        resolve(value);
-      };
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          this.emit({
-            location: "on",
-            coords: {
-              latitude: pos.coords.latitude,
-              longitude: pos.coords.longitude,
-              accuracy: pos.coords.accuracy,
-            },
-          });
-          done(true);
-        },
-        (err) => {
-          if (err.code === err.PERMISSION_DENIED) {
-            this.emit({ location: "denied" });
-          }
-          done(err.code !== err.PERMISSION_DENIED);
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 },
-      );
-    });
-    return granted;
-  }
-
   private async startLocation() {
-    if (this.locationStartPromise) return this.locationStartPromise;
-    this.locationStartPromise = this.startLocationInner();
-    try {
-      await this.locationStartPromise;
-    } finally {
-      this.locationStartPromise = null;
-    }
-  }
-
-  private async startLocationInner() {
-    const granted = await this.requestLocationPermission();
-    if (!granted) return;
-    if (this.watchId !== null) return;
-    await this.startLocationWatch();
-  }
-
-  private async startLocationWatch() {
     if (this.watchId !== null) return;
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       this.emit({ location: "unsupported" });
@@ -223,9 +162,12 @@ class SensorManager {
             if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
             this.watchId = null;
             this.emit({ location: "denied" });
+          } else {
+            this.emit({ location: "starting" });
           }
           done();
         },
+
         { enableHighAccuracy: true, maximumAge: 15_000, timeout: 20_000 },
       );
       // Never block the UI on a slow first GPS fix.
