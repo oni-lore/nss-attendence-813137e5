@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AudioLines, CheckCircle2, Loader2, MapPin, Radar } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { getDeviceHash, useAuthUser } from "@/hooks/useAuth";
+import { getDeviceHash, useAuthUser, useIsStaff } from "@/hooks/useAuth";
 import { UltrasonicListener, type SignalReading } from "@/lib/ultrasonic";
 import { sensors } from "@/lib/sensors";
 import { getPosition } from "@/lib/geo";
@@ -23,6 +23,7 @@ type Status = "idle" | "listening" | "submitting" | "present";
 
 function StudentHome() {
   const { user } = useAuthUser();
+  const { isStaff } = useIsStaff(user?.id);
   const queryClient = useQueryClient();
   const submitCheckIn = useServerFn(checkIn);
   const [status, setStatus] = useState<Status>("idle");
