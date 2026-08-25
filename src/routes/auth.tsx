@@ -76,6 +76,25 @@ function AuthPage() {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     setLoading(true);
+
+    // Mic + location are mandatory: ask for both inside this user gesture and
+    // refuse to create the account unless the browser reports both as granted.
+    const granted = await sensors.start();
+    sensors.release();
+    if (granted.mic !== "on" || granted.location !== "on") {
+      setLoading(false);
+      const missing = [
+        granted.mic !== "on" ? "microphone" : null,
+        granted.location !== "on" ? "location" : null,
+      ]
+        .filter(Boolean)
+        .join(" and ");
+      toast.error(
+        `Registration needs ${missing} access. Allow ${missing} in your browser, then tap Create account again.`,
+      );
+      return;
+    }
+
     const { data, error } = await supabase.auth.signUp({
       email: String(form.get("email")),
       password: String(form.get("password")),
