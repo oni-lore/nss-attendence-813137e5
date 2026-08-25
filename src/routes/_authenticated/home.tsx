@@ -328,7 +328,12 @@ function StudentHome() {
             <Button
               variant="secondary"
               disabled={manualCode.length !== 6 || status === "submitting"}
-              onClick={() => void submit(manualCode, "proximity")}
+              onClick={() => {
+                // Ask for location inside the user gesture so the code path is
+                // verified against the faculty phone just like the tone path.
+                void sensors.enableLocation();
+                void submit(manualCode, "proximity");
+              }}
             >
               Submit code
             </Button>
