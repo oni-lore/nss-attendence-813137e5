@@ -335,7 +335,7 @@ function StudentHome() {
         </Card>
       )}
 
-      {!alreadyPresent && (
+      {!alreadyPresent && isStaff && (
         <div className="space-y-3">
           <Button
             variant="ghost"
