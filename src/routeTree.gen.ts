@@ -16,6 +16,7 @@ import { Route as AuthenticatedAttendanceRouteImport } from './routes/_authentic
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedFacultyIndexRouteImport } from './routes/_authenticated/faculty/index'
+import { Route as AuthenticatedFacultyAnalyticsRouteImport } from './routes/_authenticated/faculty/analytics'
 import { Route as AuthenticatedFacultyReportsRouteImport } from './routes/_authenticated/faculty/reports'
 import { Route as AuthenticatedFacultyStudentsRouteImport } from './routes/_authenticated/faculty/students'
 
@@ -54,6 +55,12 @@ const AuthenticatedFacultyIndexRoute =
     path: '/faculty/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedFacultyAnalyticsRoute =
+  AuthenticatedFacultyAnalyticsRouteImport.update({
+    id: '/faculty/analytics',
+    path: '/faculty/analytics',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedFacultyReportsRoute =
   AuthenticatedFacultyReportsRouteImport.update({
     id: '/faculty/reports',
@@ -73,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/home': typeof AuthenticatedHomeRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/faculty/analytics': typeof AuthenticatedFacultyAnalyticsRoute
   '/faculty/reports': typeof AuthenticatedFacultyReportsRoute
   '/faculty/students': typeof AuthenticatedFacultyStudentsRoute
   '/faculty/': typeof AuthenticatedFacultyIndexRoute
@@ -83,6 +91,7 @@ export interface FileRoutesByTo {
   '/attendance': typeof AuthenticatedAttendanceRoute
   '/home': typeof AuthenticatedHomeRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/faculty/analytics': typeof AuthenticatedFacultyAnalyticsRoute
   '/faculty/reports': typeof AuthenticatedFacultyReportsRoute
   '/faculty/students': typeof AuthenticatedFacultyStudentsRoute
   '/faculty': typeof AuthenticatedFacultyIndexRoute
@@ -95,6 +104,7 @@ export interface FileRoutesById {
   '/_authenticated/attendance': typeof AuthenticatedAttendanceRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/_authenticated/faculty/analytics': typeof AuthenticatedFacultyAnalyticsRoute
   '/_authenticated/faculty/reports': typeof AuthenticatedFacultyReportsRoute
   '/_authenticated/faculty/students': typeof AuthenticatedFacultyStudentsRoute
   '/_authenticated/faculty/': typeof AuthenticatedFacultyIndexRoute
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/home'
     | '/profile'
+    | '/faculty/analytics'
     | '/faculty/reports'
     | '/faculty/students'
     | '/faculty/'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/attendance'
     | '/home'
     | '/profile'
+    | '/faculty/analytics'
     | '/faculty/reports'
     | '/faculty/students'
     | '/faculty'
@@ -128,6 +140,7 @@ export interface FileRouteTypes {
     | '/_authenticated/attendance'
     | '/_authenticated/home'
     | '/_authenticated/profile'
+    | '/_authenticated/faculty/analytics'
     | '/_authenticated/faculty/reports'
     | '/_authenticated/faculty/students'
     | '/_authenticated/faculty/'
@@ -190,6 +203,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFacultyIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/faculty/analytics': {
+      id: '/_authenticated/faculty/analytics'
+      path: '/faculty/analytics'
+      fullPath: '/faculty/analytics'
+      preLoaderRoute: typeof AuthenticatedFacultyAnalyticsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/faculty/reports': {
       id: '/_authenticated/faculty/reports'
       path: '/faculty/reports'
@@ -211,6 +231,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAttendanceRoute: typeof AuthenticatedAttendanceRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
+  AuthenticatedFacultyAnalyticsRoute: typeof AuthenticatedFacultyAnalyticsRoute
   AuthenticatedFacultyReportsRoute: typeof AuthenticatedFacultyReportsRoute
   AuthenticatedFacultyStudentsRoute: typeof AuthenticatedFacultyStudentsRoute
   AuthenticatedFacultyIndexRoute: typeof AuthenticatedFacultyIndexRoute
@@ -220,6 +241,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAttendanceRoute: AuthenticatedAttendanceRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
+  AuthenticatedFacultyAnalyticsRoute: AuthenticatedFacultyAnalyticsRoute,
   AuthenticatedFacultyReportsRoute: AuthenticatedFacultyReportsRoute,
   AuthenticatedFacultyStudentsRoute: AuthenticatedFacultyStudentsRoute,
   AuthenticatedFacultyIndexRoute: AuthenticatedFacultyIndexRoute,
