@@ -17,6 +17,7 @@ const studentLinks = [
 const staffLinks = [
   { to: "/faculty", label: "Sessions" },
   { to: "/faculty/reports", label: "Reports" },
+  { to: "/faculty/analytics", label: "Analytics" },
 ] as const;
 
 const adminLinks = [{ to: "/faculty/students", label: "Members" }] as const;
@@ -92,7 +93,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+      <main className="mx-auto max-w-5xl px-4 py-6">
+        <div key={pathname} className="page-enter">
+          {children}
+        </div>
+      </main>
     </div>
   );
 }
