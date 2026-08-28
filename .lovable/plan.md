@@ -1,75 +1,27 @@
-# Live Session Command Center
+# Live "Who's Online" Panel for Sessions
 
 ## Goal
-Give the faculty member a single, magical screen that makes running attendance feel effortless and in control — real-time arrivals, clear stats, and one-tap overrides, all wrapped in the existing Ember Glass aesthetic.
+When a session is live, faculty/admins see — near the top of the Live session card, not at the bottom — exactly how many students are online right now trying to check in, who they are, and how that compares to present/total.
 
-## What we will build
-A redesigned `/faculty` session page that becomes a live command center while a session is active.
+## How it works
+Uses the backend's realtime presence (no new tables): every student's phone joins a shared live channel for the active session while their home page is open; the faculty page subscribes to the same channel and receives the live list of who's connected. Leaving the page or closing the browser removes them automatically within seconds.
 
-```text
-+--------------------------------------------------+
-|  NSS Activity · Camp Day 1              [Stop]   |
-|  2 hours credit · Tone + location on             |
-+--------------------------------------------------+
-|  34 present  |  BCA: 12  |  BCom GIA: 9          |
-|  6 pending   |  BCom SF: 7  |  Others: 6         |
-+--------------------------------------------------+
-|                                                  |
-|   [Animated radar]    "Tap Mark me present       |
-|                       on volunteer phones"       |
-|                                                  |
-+--------------------------------------------------+
-|  Live arrivals (newest on top)                   |
-|  [Riya Shah]  [Arjun Mehta]  [Sneha Patil] ...   |
-|  [Dev Sharma]  [Priya Rao]                      |
-|                                                  |
-+--------------------------------------------------+
-|  [+ Add someone manually]  [View full roster]   |
-+--------------------------------------------------+
-```
+## Changes
 
-## Key pieces
+### Student side — `src/routes/_authenticated/home.tsx`
+- When an active session exists, join presence channel `session-{id}` and track `{ userId, name, present: bool }`.
+- Update the tracked `present` flag when their own attendance is marked (so faculty sees who's still pending vs done).
+- Untrack/leave the channel on unmount or when the session ends.
 
-1. **Live arrival wall**
-   - Present volunteers appear as animated cards in a masonry-style grid.
-   - Newest arrival slides in at the top; older ones drift down.
-   - Each tile shows name, NSS ID, department, and a tiny method icon (tone / code / manual).
-   - Empty state shows a gentle "Waiting for the first volunteer…" message.
-
-2. **Session stats bar**
-   - Total present, total enrolled, attendance percentage.
-   - Breakdown by department as small chips.
-   - Updates every few seconds via Supabase realtime or polling.
-
-3. **One-tap overrides**
-   - "Add someone manually" opens the existing manual-add flow inline, not buried in a separate card.
-   - Faculty can remove a mistaken mark with a confirmation.
-   - A "Re-centre zone" quick action stays visible but unobtrusive.
-
-4. **Session lifecycle**
-   - Prominent, satisfying "Stop session" button with a confirmation.
-   - When stopped, the page flips into a summary card: total present, duration, method split, and an "Export Excel" button.
-
-5. **Magical feel preserved**
-   - No technical jargon exposed on this screen.
-   - The radar stays, but the surrounding UI is calmer and more human.
-   - Arrivals use the existing `rise-in` animation with a stagger.
-   - Numbers use tabular figures so counters do not jitter.
-
-## Out of scope for this plan
-- New backend tables or auth changes.
-- Public landing page changes.
-- Student-side check-in changes beyond what the faculty page already triggers.
+### Faculty side — `src/routes/_authenticated/faculty/index.tsx`
+- New **`useSessionPresence(sessionId)` hook** (`src/hooks/useSessionPresence.ts`): subscribes to `session-{id}`, returns the live list of online students from presence state. Faculty join as observers only (not tracked as students).
+- New **"Online now"** glass section placed directly under the Live session header, above the beacon/code grid:
+  - Big count: `7 online · 4 present · 23 total` (total = active members).
+  - Pills/chips of online students' names; names turn amber/teal once marked present.
+  - Hint line: "16 not here yet" so faculty instantly see who's legit trying vs absent.
+  - Subtle pulse animation on the count; live updates with no refresh.
 
 ## Technical notes
-- Reuse the existing `session-roster` and `moderator-active-session` queries.
-- Add a lightweight `useEffect` interval (4 seconds) for the arrival wall.
-- Use the existing `attendance` table; no schema changes needed.
-- Keep the existing ultrasonic emitter logic untouched.
-- The stop-session action can reuse the existing `updateSessionSettings` path or add a dedicated `closeSession` server function.
-
-## Success criteria
-- A faculty member can start a session and see volunteers appear in real time without scrolling or searching.
-- The page clearly shows how many people are present and from which departments.
-- Stopping a session produces an immediate, exportable summary.
-- The screen feels calm, magical, and free of technical terms like "beacon", "SNR", or "ultrasonic".
+- Presence is ephemeral realtime state — nothing stored in the database, no schema changes, no RLS changes.
+- Channel name derives from the session id; when no session is live, nothing is shown.
+- Works alongside the existing 5s roster polling; presence only adds the "online" layer.
