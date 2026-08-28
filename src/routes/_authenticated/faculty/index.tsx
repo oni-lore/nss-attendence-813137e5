@@ -432,6 +432,50 @@ function FacultySessionsPage() {
           <CardTitle className="font-display text-2xl">{event?.title}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
+          <div className="glass rounded-2xl p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                </span>
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
+                  Online now
+                </p>
+              </div>
+              <p className="tnum text-sm font-semibold">
+                {online.length} online · {roster.data?.length ?? 0} present · {members.data ?? "…"} total
+              </p>
+            </div>
+            {online.length > 0 ? (
+              <>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {online.map((s) => (
+                    <span
+                      key={s.userId}
+                      className={
+                        s.present
+                          ? "rounded-full border border-emerald-400/40 bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-300"
+                          : "rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 text-xs font-medium text-amber-300"
+                      }
+                    >
+                      {s.name}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Users className="h-3.5 w-3.5" />
+                  {online.filter((s) => !s.present).length} still trying ·{" "}
+                  {Math.max((members.data ?? 0) - online.length, 0)} not on the site
+                </p>
+              </>
+            ) : (
+              <p className="mt-3 text-xs text-muted-foreground">
+                No volunteers on the site yet — this fills in live as they open the app.
+              </p>
+            )}
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="glass rounded-2xl p-6 text-center">
               <p className="text-xs uppercase tracking-widest text-muted-foreground">
