@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Loader2, ShieldAlert, Square } from "lucide-react";
+import { AudioLines, Loader2, ShieldAlert, Square, Users } from "lucide-react";
+import { useSessionPresence } from "@/hooks/useSessionPresence";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { UltrasonicEmitter } from "@/lib/ultrasonic";
@@ -219,6 +220,20 @@ function FacultySessionsPage() {
         .order("marked_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
+    },
+  });
+
+  // Live presence: who's on the site right now, anywhere in the app.
+  const online = useSessionPresence(sessionId);
+
+  const members = useQuery({
+    queryKey: ["member-count"],
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("profiles")
+        .select("id", { count: "exact", head: true });
+      if (error) throw error;
+      return count ?? 0;
     },
   });
 
