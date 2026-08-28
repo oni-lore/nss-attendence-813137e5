@@ -380,6 +380,55 @@
   animation: rise-in 340ms cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
+/* ---- Playful ambient motion ---- */
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(30px, -50px);
+  }
+  66% {
+    transform: translate(-20px, 20px);
+  }
+}
+
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-40px, 30px) scale(1.05);
+  }
+}
+
+@keyframes gentle-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.82;
+    transform: scale(1.06);
+  }
+}
+
+@utility float-orb {
+  animation: float 18s ease-in-out infinite;
+}
+
+@utility float-orb-slow {
+  animation: float-slow 24s ease-in-out infinite;
+}
+
+@utility gentle-pulse {
+  animation: gentle-pulse 3s ease-in-out infinite;
+}
+
 /* Tabular figures so live numbers (codes, stats) don't jitter. */
 @utility tnum {
   font-variant-numeric: tabular-nums;
