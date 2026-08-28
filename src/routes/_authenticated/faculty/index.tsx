@@ -422,7 +422,7 @@ function FacultySessionsPage() {
               <p className="text-xs uppercase tracking-widest text-muted-foreground">
                 Tone beacon
               </p>
-              <p className="font-display text-5xl font-bold tracking-[0.3em]">{beacon ?? "··"}</p>
+              <p className="tnum font-display text-5xl font-bold tracking-[0.3em]">{beacon ?? "··"}</p>
               <p className="mt-2 text-xs text-muted-foreground">
                 Rotates after {session.data.beacon_rotate_every ?? 5} volunteers ·{" "}
                 {session.data.beacon_marks ?? 0} so far
@@ -433,7 +433,7 @@ function FacultySessionsPage() {
               <p className="text-xs uppercase tracking-widest text-muted-foreground">
                 Rotating code
               </p>
-              <p className="font-display text-5xl font-bold tracking-[0.3em]">{code ?? "······"}</p>
+              <p className="tnum font-display text-5xl font-bold tracking-[0.3em]">{code ?? "······"}</p>
               <p className="mt-2 text-xs text-muted-foreground">Typed fallback · every 30 seconds</p>
             </div>
           </div>

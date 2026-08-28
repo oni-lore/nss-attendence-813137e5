@@ -286,11 +286,15 @@ function MembersPage() {
           <CardTitle className="text-base">Directory ({members.data?.length ?? 0})</CardTitle>
         </CardHeader>
         <CardContent className="divide-y divide-border">
-          {filtered.map((member) => {
+          {filtered.map((member, index) => {
             const admin = member.roles.includes("admin");
             const faculty = admin || member.roles.includes("moderator");
             return (
-              <div key={member.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center">
+              <div
+                key={member.id}
+                className="rise-in flex flex-col gap-3 py-4 sm:flex-row sm:items-center"
+                style={{ animationDelay: `${Math.min(index, 12) * 30}ms` }}
+              >
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted">
                     <UserRound className="h-4 w-4" />

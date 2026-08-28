@@ -81,7 +81,7 @@ function ReportsPage() {
         <CardTitle className="font-display text-base">Session reports</CardTitle>
       </CardHeader>
       <CardContent className="divide-y divide-border">
-        {(sessions.data ?? []).map((s) => {
+        {(sessions.data ?? []).map((s, index) => {
           const event = s.events as EventInfo;
           const count = (s.attendance as { count: number }[] | null)?.[0]?.count ?? 0;
           const open = openId === s.id;
@@ -94,7 +94,11 @@ function ReportsPage() {
               )
             : null;
           return (
-            <div key={s.id} className="py-3">
+            <div
+              key={s.id}
+              className="rise-in py-3"
+              style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
+            >
               <button
                 type="button"
                 className="flex w-full items-center justify-between gap-3 text-left"

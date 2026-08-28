@@ -34,7 +34,7 @@ function MyAttendance() {
       <Card>
         <CardHeader>
           <CardDescription className="uppercase tracking-widest">Total credit</CardDescription>
-          <CardTitle className="font-display text-4xl">{totalHours} hours</CardTitle>
+          <CardTitle className="tnum font-display text-4xl">{totalHours} hours</CardTitle>
         </CardHeader>
       </Card>
 
@@ -43,10 +43,14 @@ function MyAttendance() {
           <CardTitle className="font-display text-base">History</CardTitle>
         </CardHeader>
         <CardContent className="divide-y divide-border">
-          {(records.data ?? []).map((row) => {
+          {(records.data ?? []).map((row, index) => {
             const session = row.sessions as { events?: { title: string; hours_credit: number } } | null;
             return (
-              <div key={row.id} className="flex items-center justify-between py-3">
+              <div
+                key={row.id}
+                className="rise-in flex items-center justify-between py-3"
+                style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
+              >
                 <div>
                   <p className="font-medium">{session?.events?.title ?? "Session"}</p>
                   <p className="text-xs text-muted-foreground">
