@@ -1,12 +1,13 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut, Radio } from "lucide-react";
+import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthUser, useIsStaff, useProfile, useRoles } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { SensorStatus } from "@/components/SensorStatus";
 import { cn } from "@/lib/utils";
+import nssLogoAsset from "@/assets/nss-logo.webp.asset.json";
 
 const studentLinks = [
   { to: "/home", label: "Check in" },
@@ -50,9 +51,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
           <Link to="/home" className="flex items-center gap-2 font-display text-lg font-bold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-foreground">
-              <Radio className="h-4 w-4" />
-            </span>
+            <img
+              src={nssLogoAsset.url}
+              alt="NSS logo"
+              className="h-8 w-8 rounded-full"
+            />
             NSS Attendance
           </Link>
           <div className="ml-auto flex items-center gap-2">
