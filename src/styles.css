@@ -61,43 +61,43 @@
 
 :root {
   --radius: 1rem;
-  /* NSS identity palette: deep navy, royal blue, NSS red, soft blue-white */
-  --background: #10133f;
-  --foreground: #e8e9ff;
-  --card: rgb(47 49 146 / 30%);
-  --card-foreground: #e8e9ff;
-  --popover: rgb(22 25 82 / 94%);
-  --popover-foreground: #e8e9ff;
+  /* Warm ember base with NSS identity accents: NSS red + royal blue details */
+  --background: oklch(0.17 0.055 32);
+  --foreground: oklch(0.97 0.012 60);
+  --card: oklch(0.38 0.09 34 / 26%);
+  --card-foreground: oklch(0.97 0.012 60);
+  --popover: oklch(0.24 0.07 32 / 92%);
+  --popover-foreground: oklch(0.97 0.012 60);
   --primary: #2f3192;
   --primary-foreground: #ffffff;
-  --secondary: rgb(232 233 255 / 12%);
-  --secondary-foreground: #e8e9ff;
-  --muted: rgb(232 233 255 / 10%);
-  --muted-foreground: rgb(232 233 255 / 70%);
+  --secondary: oklch(0.98 0.01 60 / 12%);
+  --secondary-foreground: oklch(0.97 0.012 60);
+  --muted: oklch(0.98 0.01 60 / 10%);
+  --muted-foreground: oklch(0.85 0.03 45 / 78%);
   --accent: #ed1c24;
   --accent-foreground: #ffffff;
   --destructive: #ed1c24;
   --destructive-foreground: #ffffff;
   --success: oklch(0.7 0.15 155);
   --success-foreground: oklch(0.16 0.04 155);
-  --border: rgb(232 233 255 / 16%);
-  --input: rgb(232 233 255 / 20%);
-  --ring: #5a5dd6;
-  --select-highlight: rgb(90 93 214 / 30%);
-  --select-highlight-foreground: #ffffff;
-  --chart-1: #5a5dd6;
-  --chart-2: #ed1c24;
+  --border: oklch(1 0 0 / 16%);
+  --input: oklch(1 0 0 / 18%);
+  --ring: oklch(0.75 0.17 55);
+  --select-highlight: rgb(47 49 146 / 45%);
+  --select-highlight-foreground: #e8e9ff;
+  --chart-1: #ed1c24;
+  --chart-2: oklch(0.8 0.15 65);
   --chart-3: oklch(0.7 0.15 155);
-  --chart-4: #9a9dff;
-  --chart-5: #e8e9ff;
-  --sidebar: rgb(22 25 82 / 60%);
-  --sidebar-foreground: #e8e9ff;
+  --chart-4: #5a5dd6;
+  --chart-5: oklch(0.85 0.09 70);
+  --sidebar: oklch(0.24 0.07 32 / 55%);
+  --sidebar-foreground: oklch(0.97 0.012 60);
   --sidebar-primary: #ed1c24;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: rgb(232 233 255 / 10%);
-  --sidebar-accent-foreground: #e8e9ff;
-  --sidebar-border: rgb(232 233 255 / 14%);
-  --sidebar-ring: #5a5dd6;
+  --sidebar-accent: oklch(1 0 0 / 10%);
+  --sidebar-accent-foreground: oklch(0.97 0.012 60);
+  --sidebar-border: oklch(1 0 0 / 14%);
+  --sidebar-ring: oklch(0.75 0.17 55);
 }
 
 .dark {
@@ -275,7 +275,7 @@
 @layer base {
   html,
   body {
-    background-color: #0b0d2e;
+    background-color: oklch(0.13 0.045 30);
   }
 
   html {
