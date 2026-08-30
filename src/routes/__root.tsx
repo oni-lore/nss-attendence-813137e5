@@ -137,9 +137,12 @@ function RootComponent() {
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: `url(${bgAsset.url})` }}
+        style={{
+          backgroundImage: `url(${bgAsset.url})`,
+          filter: "hue-rotate(195deg) saturate(0.85) brightness(0.85)",
+        }}
       />
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-background/35" />
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-background/40" />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <Toaster richColors position="top-center" />
