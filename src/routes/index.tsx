@@ -3,12 +3,12 @@ import { useEffect } from "react";
 import {
   Award,
   HeartHandshake,
-  Radio,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { useAuthUser } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
+import nssLogoAsset from "@/assets/nss-logo.webp.asset.json";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -86,9 +86,11 @@ function Landing() {
 
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5">
         <span className="flex items-center gap-2 font-display text-lg font-bold">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-foreground gentle-pulse">
-            <Radio className="h-4 w-4" />
-          </span>
+          <img
+            src={nssLogoAsset.url}
+            alt="National Service Scheme logo"
+            className="h-9 w-9 rounded-full gentle-pulse"
+          />
           NSS Attendance
         </span>
         <Button asChild variant="ghost" size="sm">
@@ -98,7 +100,12 @@ function Landing() {
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-5">
         <section className="page-enter mx-auto max-w-3xl py-14 text-center sm:py-20">
-          <span className="inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-widest text-accent-foreground">
+          <img
+            src={nssLogoAsset.url}
+            alt="National Service Scheme — राष्ट्रीय सेवा योजना"
+            className="mx-auto h-28 w-28 rounded-full shadow-2xl ring-2 ring-white/25 gentle-pulse sm:h-32 sm:w-32"
+          />
+          <span className="mt-6 inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1 text-xs font-semibold uppercase tracking-widest text-accent-foreground">
             National Service Scheme
           </span>
           <h1 className="mt-6 font-display text-4xl font-bold leading-tight sm:text-6xl">
@@ -121,7 +128,12 @@ function Landing() {
 
         <section className="page-enter py-6" style={{ animationDelay: "120ms" }}>
           <div className="glass glass-hoverable rise-in mx-auto max-w-2xl rounded-3xl p-6 text-center sm:p-10">
-            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            <img
+              src={nssLogoAsset.url}
+              alt="NSS emblem"
+              className="mx-auto h-16 w-16 rounded-full ring-1 ring-white/20"
+            />
+            <p className="mt-4 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
               Narmada College Of Science and Commerce
             </p>
             <h2 className="mt-2 font-display text-2xl font-bold sm:text-3xl">
